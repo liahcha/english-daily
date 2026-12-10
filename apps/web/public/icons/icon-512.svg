@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="edBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#2563FF"/>
+      <stop offset="55%" stop-color="#4F46E5"/>
+      <stop offset="100%" stop-color="#7C5CFF"/>
+    </linearGradient>
+    <linearGradient id="edWave" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#60F5C9"/>
+      <stop offset="100%" stop-color="#FFFFFF"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="116" fill="url(#edBg)"/>
+  <circle cx="408" cy="108" r="96" fill="#FFFFFF" fill-opacity="0.08"/>
+  <circle cx="112" cy="424" r="110" fill="#0FB57E" fill-opacity="0.16"/>
+  <!-- Open book / acoustic wave emblem -->
+  <g transform="translate(86, 118)">
+    <!-- Sound wave bars at top -->
+    <rect x="116" y="0" width="16" height="44" rx="8" fill="url(#edWave)" opacity="0.9"/>
+    <rect x="148" y="-12" width="16" height="68" rx="8" fill="url(#edWave)"/>
+    <rect x="180" y="-22" width="16" height="88" rx="8" fill="#FFFFFF"/>
+    <rect x="212" y="-6" width="16" height="56" rx="8" fill="url(#edWave)" opacity="0.95"/>
+    <!-- Bold refined ED monogram -->
+    <text x="170" y="218" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Inter', sans-serif" font-size="168" font-weight="800" letter-spacing="-8" fill="#FFFFFF">ED</text>
+    <!-- Accent progress bar underline -->
+    <rect x="74" y="246" width="192" height="14" rx="7" fill="#FFFFFF" fill-opacity="0.25"/>
+    <rect x="74" y="246" width="128" height="14" rx="7" fill="#2FD8A6"/>
+  </g>
+</svg>

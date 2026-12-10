@@ -1,0 +1,20 @@
+{
+  "name": "@routine/ingest",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "tsx src/index.ts",
+    "build:november": "tsx src/build-november-db.ts",
+    "seed:firestore": "tsx src/seed-firestore.ts",
+    "typecheck": "tsc --noEmit",
+    "build": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@routine/core": "workspace:*",
+    "zod": "^3.24.2"
+  },
+  "devDependencies": {
+    "tsx": "^4.19.2"
+  }
+}

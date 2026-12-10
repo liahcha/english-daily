@@ -1,0 +1,116 @@
+/*
+ * EBS 영어 루틴 (Routine) — Design Tokens (Spec 1.1 & 1.2)
+ * A. Clarity (Light, default) + C. Midnight (Dark)
+ * NOTE: Hardcoded color values are ONLY permitted in this file.
+ */
+
+:root,
+:root[data-theme='clarity'] {
+  --bg: #EEF1F5;
+  --surface: #FFF;
+  --surface-2: #F5F7FA;
+  --line: #E3E8EF;
+  --text: #101620;
+  --muted: #5B677B;
+  --accent: #2563FF;
+  --accent-ink: #FFF;
+  --success: #0FB57E;
+  --success-text: #067A54;
+  --warn: #E8903A;
+  --warn-text: #9C570F;
+  --danger: #E2483F;
+  --danger-text: #B82921;
+  --radius: 18px;
+  --radius-sm: 12px;
+  --shadow: 0 6px 24px rgba(16, 22, 32, 0.08);
+  --shadow-sm: 0 2px 10px rgba(16, 22, 32, 0.06);
+
+  /* Semantic soft tints & glass surfaces derived strictly from palette */
+  --surface-glass: rgba(255, 255, 255, 0.86);
+  --hero-gradient: linear-gradient(135deg, #2563FF 0%, #4F46E5 58%, #6D51E8 100%);
+  --listen-accent: #0A9672;
+  --listen-soft: rgba(10, 150, 114, 0.12);
+  --accent-soft: rgba(37, 99, 255, 0.1);
+  --accent-soft-strong: rgba(37, 99, 255, 0.18);
+  --success-soft: rgba(15, 181, 126, 0.14);
+  --warn-soft: rgba(232, 144, 58, 0.15);
+  --danger-soft: rgba(226, 72, 63, 0.13);
+  --overlay: rgba(16, 22, 32, 0.45);
+
+  /* Heatmap ramp (Clarity) */
+  --heat-0: #E8EDF3;
+  --heat-1: #C2D6FF;
+  --heat-2: #7EA5FF;
+  --heat-3: #3D76FF;
+  --heat-4: #1C4ED8;
+
+  /* Typography weights (Clarity baseline) */
+  --weight-body: 400;
+  --weight-script: 500;
+  --weight-label: 600;
+  --weight-title: 700;
+
+  /* Spacing scale (4px fixed grid) */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 20px;
+  --sp-6: 24px;
+  --sp-8: 32px;
+
+  /* Font families (Spec 1.2) */
+  --font-sans: -apple-system, 'Segoe UI', 'Inter', 'Apple SD Gothic Neo', 'Pretendard',
+    'Malgun Gothic', sans-serif;
+  --font-script-size: 17px;
+
+  color-scheme: light;
+}
+
+:root[data-theme='midnight'] {
+  --bg: #070910;
+  --surface: #14181F;
+  --surface-2: #1C2230;
+  --line: #2A3242;
+  --text: #E9EDF6;
+  --muted: #8C96AB;
+  --accent: #7C5CFF;
+  --accent-ink: #FFF;
+  --success: #2FD8A6;
+  --success-text: #2FD8A6;
+  --warn: #FFB056;
+  --warn-text: #FFB056;
+  --danger: #FF6B61;
+  --danger-text: #FF877F;
+  --radius: 20px;
+  --radius-sm: 14px;
+  --shadow: 0 10px 36px rgba(0, 0, 0, 0.55);
+  --shadow-sm: 0 4px 14px rgba(0, 0, 0, 0.4);
+
+  /* Semantic soft tints & glass surfaces derived strictly from palette */
+  --surface-glass: rgba(20, 24, 31, 0.86);
+  --hero-gradient: linear-gradient(135deg, #5B43E6 0%, #7C5CFF 58%, #2E6BFF 100%);
+  --listen-accent: #2FD8A6;
+  --listen-soft: rgba(47, 216, 166, 0.16);
+  --accent-soft: rgba(124, 92, 255, 0.18);
+  --accent-soft-strong: rgba(124, 92, 255, 0.28);
+  --success-soft: rgba(47, 216, 166, 0.16);
+  --warn-soft: rgba(255, 176, 86, 0.16);
+  --danger-soft: rgba(255, 107, 97, 0.16);
+  --overlay: rgba(0, 0, 0, 0.68);
+
+  /* Heatmap ramp (Midnight) */
+  --heat-0: #1C2230;
+  --heat-1: #2F2963;
+  --heat-2: #4D3CA6;
+  --heat-3: #6D51E8;
+  --heat-4: #967BFF;
+
+  /* Dark theme weight compensation (-50 per Spec 1.2) */
+  --weight-body: 350;
+  --weight-script: 450;
+  --weight-label: 550;
+  --weight-title: 650;
+
+  color-scheme: dark;
+}

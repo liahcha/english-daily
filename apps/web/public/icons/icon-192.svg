@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192" width="192" height="192">
+  <defs>
+    <linearGradient id="edBg192" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#2563FF"/>
+      <stop offset="55%" stop-color="#4F46E5"/>
+      <stop offset="100%" stop-color="#7C5CFF"/>
+    </linearGradient>
+  </defs>
+  <rect width="192" height="192" rx="44" fill="url(#edBg192)"/>
+  <circle cx="152" cy="40" r="36" fill="#FFFFFF" fill-opacity="0.09"/>
+  <rect x="74" y="38" width="6" height="18" rx="3" fill="#60F5C9"/>
+  <rect x="86" y="32" width="6" height="30" rx="3" fill="#FFFFFF"/>
+  <rect x="98" y="28" width="6" height="38" rx="3" fill="#FFFFFF"/>
+  <rect x="110" y="36" width="6" height="22" rx="3" fill="#60F5C9"/>
+  <text x="96" y="130" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Inter', sans-serif" font-size="64" font-weight="800" letter-spacing="-3" fill="#FFFFFF">ED</text>
+  <rect x="56" y="144" width="80" height="6" rx="3" fill="#FFFFFF" fill-opacity="0.28"/>
+  <rect x="56" y="144" width="54" height="6" rx="3" fill="#2FD8A6"/>
+</svg>

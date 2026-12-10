@@ -1,0 +1,142 @@
+.navWrap {
+  background-color: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: var(--sp-3) var(--sp-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  box-shadow: var(--shadow-sm);
+}
+
+.topBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+}
+
+.courseTabs {
+  display: inline-flex;
+  background-color: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 3px;
+  gap: 2px;
+}
+
+.coursePill {
+  min-height: 36px;
+  padding: 0 var(--sp-3);
+  border-radius: 999px;
+  border: none;
+  background-color: transparent;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: var(--weight-label);
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.coursePillSpeak {
+  background-color: var(--accent);
+  color: var(--accent-ink);
+}
+
+.coursePillListen {
+  background-color: var(--listen-accent);
+  color: var(--accent-ink);
+}
+
+.dateControls {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+}
+
+.miniSelect {
+  min-height: 38px;
+  padding: 0 var(--sp-2);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  background-color: var(--surface-2);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: var(--weight-label);
+}
+
+.arrowBtn {
+  min-width: 38px;
+  min-height: 38px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  background-color: var(--surface-2);
+  color: var(--text);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.arrowBtn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.dayStrip {
+  display: flex;
+  gap: var(--sp-2);
+  overflow-x: auto;
+  padding-bottom: 2px;
+  scrollbar-width: thin;
+}
+
+.dayPill {
+  flex: 0 0 auto;
+  min-width: 60px;
+  min-height: 54px;
+  padding: var(--sp-1) var(--sp-2);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  background-color: var(--surface-2);
+  color: var(--text);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  transition: border-color 0.14s ease, background-color 0.14s ease;
+}
+
+.dayPillActive {
+  border-color: var(--accent);
+  background-color: var(--accent-soft);
+  color: var(--accent);
+}
+
+.dayPillActiveListen {
+  border-color: var(--listen-accent);
+  background-color: var(--listen-soft);
+  color: var(--listen-accent);
+}
+
+.dayNum {
+  font-size: 14px;
+  font-weight: var(--weight-title);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+
+.daySub {
+  font-size: 11px;
+  color: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.doneDot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background-color: var(--success);
+}

@@ -1,0 +1,10 @@
+packages:
+  - 'apps/*'
+  - 'packages/*'
+  - 'jobs/*'
+  - 'workers/*'
+
+allowBuilds:
+  esbuild: true
+  '@firebase/util': true
+  protobufjs: true

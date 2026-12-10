@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="edMaskBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#2563FF"/>
+      <stop offset="55%" stop-color="#4F46E5"/>
+      <stop offset="100%" stop-color="#7C5CFF"/>
+    </linearGradient>
+  </defs>
+  <!-- Full-bleed safe-zone maskable icon (Android adaptive icon compliant) -->
+  <rect width="512" height="512" fill="url(#edMaskBg)"/>
+  <g transform="translate(116, 136)">
+    <rect x="96" y="8" width="14" height="36" rx="7" fill="#60F5C9"/>
+    <rect x="122" y="-2" width="14" height="56" rx="7" fill="#FFFFFF"/>
+    <rect x="148" y="-10" width="14" height="72" rx="7" fill="#FFFFFF"/>
+    <rect x="174" y="4" width="14" height="44" rx="7" fill="#60F5C9"/>
+    <text x="140" y="190" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Inter', sans-serif" font-size="140" font-weight="800" letter-spacing="-6" fill="#FFFFFF">ED</text>
+    <rect x="64" y="214" width="152" height="12" rx="6" fill="#FFFFFF" fill-opacity="0.25"/>
+    <rect x="64" y="214" width="102" height="12" rx="6" fill="#2FD8A6"/>
+  </g>
+</svg>

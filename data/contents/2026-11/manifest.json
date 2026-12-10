@@ -1,0 +1,25 @@
+{
+  "version": "2026-11-v1",
+  "month": "2026-11",
+  "generatedAt": "2026-12-10T08:25:21.698Z",
+  "reviewer": "AI 영어 강사 (Gemini 2.5 Pro)",
+  "courses": {
+    "ipteu": {
+      "name": "입이 트이는 영어",
+      "shortName": "입트영",
+      "focus": "말하기·표현·작문 중심 (Q1·Q4·Q6·Q7)",
+      "airedAt": "06:00",
+      "count": 21,
+      "file": "ipteu.json"
+    },
+    "gwiteu": {
+      "name": "귀가 트이는 영어",
+      "shortName": "귀트영",
+      "focus": "듣기·연음·받아쓰기 중심 (Q1·Q3·Q5·Q2)",
+      "airedAt": "06:20",
+      "count": 21,
+      "file": "gwiteu.json"
+    }
+  },
+  "totalEpisodes": 42
+}
