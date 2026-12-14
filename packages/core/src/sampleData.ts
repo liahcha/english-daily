@@ -138,7 +138,9 @@ export function buildSampleContents(referenceDate: Date = new Date()): DailyCont
     audioRef: 'synth://ipteu/today',
     durationSec: 42,
     status: 'verified',
-    ebsUrl: 'https://home.ebs.co.kr/speakinge',
+    ebsUrl: 'https://home.ebs.co.kr/speakinge/etc/70/bandi',
+    replayUrl:
+      'https://5dang.ebs.co.kr/auschool/sub/replay?courseId=BK0KAKC0000000014&stepId=01BK0KAKC0000000014&prodId=200',
     script: [
       {
         idx: 0,
@@ -397,7 +399,9 @@ export function buildSampleContents(referenceDate: Date = new Date()): DailyCont
     audioRef: 'synth://gwiteu/today',
     durationSec: 38,
     status: 'verified',
-    ebsUrl: 'https://home.ebs.co.kr/listeninge',
+    ebsUrl: 'https://home.ebs.co.kr/listene/main',
+    replayUrl:
+      'https://5dang.ebs.co.kr/auschool/sub/replay?courseId=BK0KAKG0000000001&stepId=01BK0KAKG0000000001&prodId=207',
     script: [
       {
         idx: 0,
@@ -635,7 +639,9 @@ export function buildSampleContents(referenceDate: Date = new Date()): DailyCont
     audioRef: 'synth://ipteu/d1',
     durationSec: 28,
     status: 'ai_draft',
-    ebsUrl: 'https://home.ebs.co.kr/speakinge',
+    ebsUrl: 'https://home.ebs.co.kr/speakinge/etc/70/bandi',
+    replayUrl:
+      'https://5dang.ebs.co.kr/auschool/sub/replay?courseId=BK0KAKC0000000014&stepId=01BK0KAKC0000000014&prodId=200',
     script: [
       {
         idx: 0,

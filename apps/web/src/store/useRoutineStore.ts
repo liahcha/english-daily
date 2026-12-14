@@ -33,7 +33,6 @@ import {
   signInWithGoogleAccount,
   signOutAccount,
 } from '../services/firebase';
-import { fetchBundledNovemberContents } from '../services/contentCatalog';
 import { audioEngine, type PlaybackSpeed } from '../services/audioEngine';
 
 function buildDefaultProfile(uid = 'anon_local'): UserProfile {
@@ -57,6 +56,7 @@ function buildDefaultProfile(uid = 'anon_local'): UserProfile {
 
 export interface RoutineState {
   initialized: boolean;
+  loadingContents: boolean;
   isOnline: boolean;
   offlineQueueCount: number;
   profile: UserProfile;
@@ -122,6 +122,7 @@ export interface RoutineState {
   completeWeekendReview: (review: WeeklyReview) => Promise<void>;
   applyManualFreeze: () => Promise<void>;
   syncNow: () => Promise<number>;
+  refreshContentsFromFirestore: () => Promise<number>;
   refreshOfflineAudioIds: () => Promise<void>;
   setContentStatusOverride: (status: DailyContent['status']) => Promise<void>;
   setSimulatedOnline: (online: boolean) => void;
@@ -138,6 +139,7 @@ let toastTimer: number | null = null;
 
 export const useRoutineStore = create<RoutineState>((set, get) => ({
   initialized: false,
+  loadingContents: false,
   isOnline: typeof navigator !== 'undefined' ? navigator.onLine : true,
   offlineQueueCount: 0,
   profile: buildDefaultProfile(),
@@ -184,63 +186,41 @@ export const useRoutineStore = create<RoutineState>((set, get) => ({
       localDb.offlineQueue.toArray(),
       localDb.offlineAudio.toArray(),
     ]);
-    let contents = initialContents;
-    let cards = initialCards;
+    // Remove any deprecated dummy 2026-11 episodes from local cache
+    const deprecatedNovIds = initialContents
+      .filter((c) => c.date.startsWith('202611'))
+      .map((c) => c.id);
+    if (deprecatedNovIds.length > 0) {
+      await localDb.contents.bulkDelete(deprecatedNovIds);
+    }
 
+    const contents = initialContents.filter((c) => !c.date.startsWith('202611'));
+    const cards = initialCards;
+
+    // Default to gwiteu (real 2026 Jan-Jun PDFs) on brand new profile
     let profile = profiles[0];
     if (!profile) {
-      profile = buildDefaultProfile();
+      profile = { ...buildDefaultProfile(), course: 'gwiteu' };
       await localDb.profile.put(profile);
     }
 
-    // Load November 2026 initial DB (ipteu 21 + gwiteu 21 = 42 episodes) into IndexedDB
-    const hasExtendedNovember =
-      contents.filter(
-        (c) => c.course === 'ipteu' && c.date.startsWith('202611') && c.script.length >= 8,
-      ).length >= 20 &&
-      contents.filter(
-        (c) => c.course === 'gwiteu' && c.date.startsWith('202611') && c.script.length >= 8,
-      ).length >= 20;
-
-    if (!hasExtendedNovember) {
-      const bundledNov = await fetchBundledNovemberContents();
-      if (bundledNov.length > 0) {
-        await localDb.contents.bulkPut(bundledNov);
-      } else if (contents.length === 0) {
-        await localDb.contents.bulkPut(buildSampleContents(new Date()));
-      }
-      contents = await localDb.contents.toArray();
-    }
-
-    // Pick today's episode if available, otherwise latest episode for the active course
-    const courseEps = contents
+    // Pick next uncompleted episode chronologically (ideal for studying past Jan-Jun curriculum!)
+    const completedSet = new Set(
+      progress.filter((p) => p.course === profile.course && p.completed).map((p) => p.date),
+    );
+    const courseEpsAsc = contents
       .filter((c) => c.course === profile.course)
-      .sort((a, b) => b.date.localeCompare(a.date));
+      .sort((a, b) => a.date.localeCompare(b.date));
+    const nextUncompleted = courseEpsAsc.find((c) => !completedSet.has(c.date));
     const initialDateKey =
-      courseEps.find((c) => c.date === todayKey)?.date ?? courseEps[0]?.date ?? todayKey;
-
-    // Seed 3 starter cards on first ever launch so SRS / Flashcards feel immediately alive
-    if (cards.length === 0 && contents.length > 0) {
-      const starterEp = courseEps.find((c) => c.date === initialDateKey) ?? courseEps[0];
-      if (starterEp?.note) {
-        const starters = starterEp.note.keyExpressions.slice(0, 3).map((exp) =>
-          createCardFromExpression(exp, {
-            sourceContentId: starterEp.id,
-            sourceDate: starterEp.date,
-            course: starterEp.course,
-            audioRef: starterEp.audioRef,
-          }),
-        );
-        await localDb.cards.bulkPut(starters);
-        cards = starters;
-      }
-    }
+      nextUncompleted?.date ?? courseEpsAsc[courseEpsAsc.length - 1]?.date ?? '20260601';
 
     applyThemeToDocument(profile.theme, profile.scriptFontSize);
     audioEngine.setSpeed(profile.defaultSpeed as PlaybackSpeed);
 
     set({
       initialized: true,
+      loadingContents: true,
       profile,
       selectedDateKey: initialDateKey,
       contents,
@@ -272,7 +252,7 @@ export const useRoutineStore = create<RoutineState>((set, get) => ({
       });
     }
 
-    // Optional background Firebase anonymous auth + daily 1x content refresh + user hydration
+    // Authenticate (anonymous if needed) and load 2026 Jan-Jun contents + user data from Firestore
     try {
       const fbUser = await ensureAnonymousFirebaseSession();
       if (fbUser) {
@@ -282,7 +262,7 @@ export const useRoutineStore = create<RoutineState>((set, get) => ({
         ]);
         if (remote.length > 0 || hydrated) {
           const [
-            mergedContents,
+            mergedContentsRaw,
             mergedCards,
             mergedProgress,
             mergedMistakes,
@@ -296,6 +276,19 @@ export const useRoutineStore = create<RoutineState>((set, get) => ({
             localDb.weeklyReviews.toArray(),
             localDb.writings.toArray(),
           ]);
+          const mergedContents = mergedContentsRaw.filter((c) => !c.date.startsWith('202611'));
+          const activeCourse = get().profile.course;
+          const doneDates = new Set(
+            mergedProgress.filter((p) => p.course === activeCourse && p.completed).map((p) => p.date),
+          );
+          const sortedEps = mergedContents
+            .filter((c) => c.course === activeCourse)
+            .sort((a, b) => a.date.localeCompare(b.date));
+          const resumeDate =
+            sortedEps.find((c) => !doneDates.has(c.date))?.date ??
+            sortedEps[sortedEps.length - 1]?.date ??
+            get().selectedDateKey;
+
           set({
             contents: mergedContents,
             cards: mergedCards,
@@ -303,21 +296,46 @@ export const useRoutineStore = create<RoutineState>((set, get) => ({
             mistakes: mergedMistakes,
             weeklyReviews: mergedReviews,
             writings: mergedWritings,
+            selectedDateKey: resumeDate,
           });
         }
         await get().syncNow();
+      } else if (contents.length === 0) {
+        // Offline / unconfigured Firebase fallback
+        const fallback = buildSampleContents(new Date());
+        await localDb.contents.bulkPut(fallback);
+        set({ contents: fallback, selectedDateKey: fallback[0]?.date ?? todayKey });
       }
     } catch {
-      // Offline or Firebase not configured; local IndexedDB works seamlessly
+      if (get().contents.length === 0) {
+        const fallback = buildSampleContents(new Date());
+        await localDb.contents.bulkPut(fallback);
+        set({ contents: fallback, selectedDateKey: fallback[0]?.date ?? todayKey });
+      }
+    } finally {
+      set({ loadingContents: false });
     }
   },
 
   setCourse: async (course: Course) => {
+    const state = get();
     const updated: UserProfile = {
-      ...get().profile,
+      ...state.profile,
       course,
       updatedAt: Date.now(),
     };
+    // Auto-resume next uncompleted episode for the selected course
+    const doneSet = new Set(
+      state.progress.filter((p) => p.course === course && p.completed).map((p) => p.date),
+    );
+    const courseEpsAsc = state.contents
+      .filter((c) => c.course === course)
+      .sort((a, b) => a.date.localeCompare(b.date));
+    const nextDate =
+      courseEpsAsc.find((c) => !doneSet.has(c.date))?.date ??
+      courseEpsAsc[courseEpsAsc.length - 1]?.date ??
+      state.selectedDateKey;
+
     await localDb.profile.put(updated);
     await enqueueOfflineMutation({
       collection: 'profile',
@@ -327,7 +345,7 @@ export const useRoutineStore = create<RoutineState>((set, get) => ({
       updatedAt: updated.updatedAt,
     });
     const queueCount = await localDb.offlineQueue.count();
-    set({ profile: updated, offlineQueueCount: queueCount });
+    set({ profile: updated, selectedDateKey: nextDate, offlineQueueCount: queueCount });
     get().showToast(
       course === 'ipteu' ? '입이 트이는 영어로 전환했습니다.' : '귀가 트이는 영어로 전환했습니다.',
     );
@@ -553,9 +571,11 @@ export const useRoutineStore = create<RoutineState>((set, get) => ({
     const modesSet = new Set<StudyMode>(existing?.modesUsed ?? []);
     if (params.modeUsed) modesSet.add(params.modeUsed);
 
+    const todayStudiedKey = toKstDateKey(new Date());
     const nextProgress: DailyProgress = {
       id,
       date: params.date,
+      studiedDate: params.completed ? todayStudiedKey : (existing?.studiedDate ?? todayStudiedKey),
       course: params.course,
       completed: existing?.completed || Boolean(params.completed),
       completedAt:
@@ -724,6 +744,23 @@ export const useRoutineStore = create<RoutineState>((set, get) => ({
       return count;
     } catch {
       return 0;
+    }
+  },
+
+  refreshContentsFromFirestore: async () => {
+    set({ loadingContents: true });
+    try {
+      await ensureAnonymousFirebaseSession();
+      const remote = await fetchRemoteContents();
+      const merged = (await localDb.contents.toArray()).filter((c) => !c.date.startsWith('202611'));
+      set({ contents: merged });
+      get().showToast(`Firestore에서 ${remote.length}개 회차를 동기화했습니다.`);
+      return remote.length;
+    } catch {
+      get().showToast('Firestore 동기화에 실패했습니다. 네트워크 상태를 확인해 주세요.');
+      return 0;
+    } finally {
+      set({ loadingContents: false });
     }
   },
 

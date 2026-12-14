@@ -4,9 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Skeleton } from '@routine/ui';
 import { AppShell } from './components/AppShell';
 import { HomePage } from './pages/HomePage';
-import { ScriptPage } from './pages/ScriptPage';
-import { NotePage } from './pages/NotePage';
-import { QuizPage } from './pages/QuizPage';
+import { StudyPage } from './pages/StudyPage';
 import { FlashcardPage } from './pages/FlashcardPage';
 import { WeekendReviewPage } from './pages/WeekendReviewPage';
 import { VaultPage } from './pages/VaultPage';
@@ -48,9 +46,10 @@ export const App: React.FC = () => {
         <Routes>
           <Route element={<AppShell />}>
             <Route path="/" element={<HomePage />} />
-            <Route path="/script" element={<ScriptPage />} />
-            <Route path="/note" element={<NotePage />} />
-            <Route path="/quiz" element={<QuizPage />} />
+            <Route path="/study" element={<StudyPage initialStep="script" />} />
+            <Route path="/script" element={<StudyPage initialStep="script" />} />
+            <Route path="/note" element={<StudyPage initialStep="note" />} />
+            <Route path="/quiz" element={<StudyPage initialStep="quiz" />} />
             <Route path="/flashcards" element={<FlashcardPage />} />
             <Route path="/weekend" element={<WeekendReviewPage />} />
             <Route path="/vault" element={<VaultPage />} />

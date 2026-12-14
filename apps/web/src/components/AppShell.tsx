@@ -6,10 +6,8 @@ import {
   Button,
   Card,
   IconBarChart,
-  IconBook,
   IconBookmark,
   IconCalendar,
-  IconCheckCircle,
   IconHeadphones,
   IconHome,
   IconLayers,
@@ -32,10 +30,10 @@ const INSTALL_DISMISS_KEY = 'english_daily_install_dismissed_at';
 const FOURTEEN_DAYS_MS = 14 * 24 * 60 * 60 * 1000;
 
 const PRIMARY_TABS = [
-  { to: '/', label: '홈', Icon: IconHome },
-  { to: '/script', label: '스크립트', Icon: IconHeadphones },
-  { to: '/note', label: '노트', Icon: IconBook },
-  { to: '/quiz', label: '퀴즈', Icon: IconCheckCircle },
+  { to: '/', label: '커리큘럼', Icon: IconHome },
+  { to: '/study', label: '학습실', Icon: IconHeadphones },
+  { to: '/vault', label: '표현함', Icon: IconBookmark },
+  { to: '/flashcards', label: '암기', Icon: IconLayers },
   { to: '/records', label: '기록', Icon: IconBarChart },
 ] as const;
 

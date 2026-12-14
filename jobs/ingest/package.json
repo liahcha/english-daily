@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "start": "tsx src/index.ts",
-    "build:november": "tsx src/build-november-db.ts",
+    "parse:pdfs": "tsx src/parse-pdfs.ts",
     "seed:firestore": "tsx src/seed-firestore.ts",
     "typecheck": "tsc --noEmit",
     "build": "tsc --noEmit"

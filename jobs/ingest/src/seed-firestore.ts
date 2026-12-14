@@ -3,33 +3,56 @@ import path from 'node:path';
 import { DailyContentSchema, type DailyContent } from '@routine/core';
 import { upsertContentsToFirestore } from './firestoreRest';
 
-async function loadNovemberContents(): Promise<DailyContent[]> {
-  const dataDir = path.resolve(process.cwd(), '../../data/contents/2026-11');
-  const [ipteuRaw, gwiteuRaw] = await Promise.all([
-    fs.readFile(path.join(dataDir, 'ipteu.json'), 'utf-8'),
-    fs.readFile(path.join(dataDir, 'gwiteu.json'), 'utf-8'),
+async function loadParsedH1Contents(): Promise<DailyContent[]> {
+  const dataDir = path.resolve(process.cwd(), '../../private-materials/parsed');
+  const [gwiteuRaw, ipteuRaw] = await Promise.all([
+    fs.readFile(path.join(dataDir, 'gwiteu-2026-h1.json'), 'utf-8'),
+    fs.readFile(path.join(dataDir, 'ipteu-2026-h1.json'), 'utf-8'),
   ]);
   const all = [
-    ...(JSON.parse(ipteuRaw) as unknown[]),
     ...(JSON.parse(gwiteuRaw) as unknown[]),
+    ...(JSON.parse(ipteuRaw) as unknown[]),
   ];
   return all.map((item) => DailyContentSchema.parse(item));
 }
 
+async function resolveServiceAccountJson(): Promise<string | null> {
+  if (process.env.FIREBASE_SERVICE_ACCOUNT_JSON) {
+    return process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
+  }
+  const localPath = path.resolve(process.cwd(), '../../.firebase-sa.json');
+  try {
+    return await fs.readFile(localPath, 'utf-8');
+  } catch {
+    return null;
+  }
+}
+
 async function main(): Promise<void> {
-  const contents = await loadNovemberContents();
-  const saJson = process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
+  const contents = await loadParsedH1Contents();
+  const saJson = await resolveServiceAccountJson();
 
   if (!saJson) {
     console.log(
-      `[Dry-Run] Validated ${contents.length} November episodes (ipteu + gwiteu). Set FIREBASE_SERVICE_ACCOUNT_JSON to upload to Firestore.`,
+      `[Dry-Run] Validated ${contents.length} 2026 Jan-Jun episodes. Place .firebase-sa.json in repo root or set FIREBASE_SERVICE_ACCOUNT_JSON to upload.`,
     );
     return;
   }
 
-  const res = await upsertContentsToFirestore(contents, saJson);
+  const CHUNK_SIZE = 40;
+  let uploaded = 0;
+  let projectId = '';
+
+  for (let i = 0; i < contents.length; i += CHUNK_SIZE) {
+    const slice = contents.slice(i, i + CHUNK_SIZE);
+    const res = await upsertContentsToFirestore(slice, saJson);
+    projectId = res.projectId;
+    uploaded += res.count;
+    console.log(`  Uploaded ${uploaded} / ${contents.length} docs...`);
+  }
+
   console.log(
-    `✓ Successfully seeded ${res.count} November episodes into Firestore project "${res.projectId}" (contents/{course}_{yyyymmdd}).`,
+    `✓ Successfully seeded ${uploaded} episodes (2026.01~06 gwiteu + ipteu) into Firestore project "${projectId}".`,
   );
 }
 

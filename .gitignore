@@ -6,6 +6,11 @@ coverage/
 .env.*.local
 .firebase-sa.json
 *firebase-adminsdk*.json
+firebase-debug.log
+firestore-debug.log
+private-materials/
+apps/web/public/local-pdfs/
+*.pdf
 .DS_Store
 *.tsbuildinfo
 playwright-report/

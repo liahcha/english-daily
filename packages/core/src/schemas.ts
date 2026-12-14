@@ -28,7 +28,15 @@ export const ScriptHighlightSchema = z.object({
 });
 export type ScriptHighlight = z.infer<typeof ScriptHighlightSchema>;
 
-export const ScriptSectionSchema = z.enum(['monologue', 'dialogue', 'listening', 'briefing']);
+export const ScriptSectionSchema = z.enum([
+  'monologue',
+  'dialogue',
+  'listening',
+  'briefing',
+  'part1',
+  'part2',
+  'part3',
+]);
 export type ScriptSection = z.infer<typeof ScriptSectionSchema>;
 
 export const ScriptLineSchema = z.object({
@@ -71,9 +79,9 @@ export type PronunciationPoint = z.infer<typeof PronunciationPointSchema>;
 
 export const StudyNoteSchema = z.object({
   summaryKo: z.string().min(1),
-  keyExpressions: z.array(KeyExpressionSchema).min(1).max(8),
-  patterns: z.array(SentencePatternSchema).min(1).max(5),
-  pronunciation: z.array(PronunciationPointSchema).min(1).max(5),
+  keyExpressions: z.array(KeyExpressionSchema).min(1).max(30),
+  patterns: z.array(SentencePatternSchema).min(1).max(6),
+  pronunciation: z.array(PronunciationPointSchema).min(1).max(6),
 });
 export type StudyNote = z.infer<typeof StudyNoteSchema>;
 
@@ -143,6 +151,13 @@ export const ContentMetaSchema = z.object({
 });
 export type ContentMeta = z.infer<typeof ContentMetaSchema>;
 
+export const ListeningCheckupItemSchema = z.object({
+  idx: z.number().int().positive(),
+  statement: z.string().min(1),
+  answer: z.boolean(),
+});
+export type ListeningCheckupItem = z.infer<typeof ListeningCheckupItemSchema>;
+
 export const DailyContentSchema = z.object({
   id: z.string().min(1),
   course: CourseSchema,
@@ -157,6 +172,9 @@ export const DailyContentSchema = z.object({
   durationSec: z.number().nonnegative(),
   status: ContentStatusSchema,
   ebsUrl: z.string().url().optional(),
+  replayUrl: z.string().url().optional(),
+  localPdfFile: z.string().optional(),
+  listeningCheckup: z.array(ListeningCheckupItemSchema).optional(),
   script: z.array(ScriptLineSchema),
   note: StudyNoteSchema.nullable(),
   quiz: z.array(QuizItemSchema),
@@ -267,8 +285,9 @@ export const StudyModeSchema = z.enum(['read', 'hide-ko', 'hide-en', 'shadow']);
 export type StudyMode = z.infer<typeof StudyModeSchema>;
 
 export const DailyProgressSchema = z.object({
-  id: z.string().min(1), // {course}_{yyyymmdd}
-  date: z.string().regex(/^\d{8}$/),
+  id: z.string().min(1), // {course}_{contentDate}
+  date: z.string().regex(/^\d{8}$/), // Broadcast / episode date (e.g. 20260101)
+  studiedDate: z.string().regex(/^\d{8}$/).optional(), // Actual KST study date (e.g. 20261214) for past-curriculum heatmap & streak!
   course: CourseSchema,
   completed: z.boolean(),
   completedAt: z.number().int().nullable(),

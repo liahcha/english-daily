@@ -604,6 +604,140 @@
   color: var(--accent-ink);
 }
 
+.monthPillGrid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--sp-2);
+}
+
+@media (min-width: 640px) {
+  .monthPillGrid {
+    grid-template-columns: repeat(6, 1fr);
+  }
+}
+
+.monthPill {
+  min-height: 54px;
+  padding: var(--sp-2);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  background-color: var(--surface-2);
+  color: var(--text);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  font-size: 13px;
+  font-weight: var(--weight-label);
+}
+
+.monthPillActive {
+  border-color: var(--accent);
+  background-color: var(--accent-soft);
+  color: var(--accent);
+}
+
+.lessonList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  max-height: 420px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.lessonRow {
+  width: 100%;
+  text-align: left;
+  min-height: 56px;
+  padding: var(--sp-3) var(--sp-4);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  background-color: var(--surface);
+  color: var(--text);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  transition: border-color 0.14s ease, background-color 0.14s ease;
+}
+
+.lessonRow:hover {
+  border-color: var(--accent);
+}
+
+.lessonRowActive {
+  border-color: var(--accent);
+  background-color: var(--accent-soft);
+}
+
+.stepper {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--sp-1);
+  padding: var(--sp-1);
+  border-radius: var(--radius);
+  background-color: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-sm);
+}
+
+.stepBtn {
+  min-height: 44px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background-color: transparent;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: var(--weight-label);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-1);
+}
+
+.stepBtnActive {
+  background-color: var(--accent);
+  color: var(--accent-ink);
+}
+
+.audioActionBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+  padding: var(--sp-3) var(--sp-4);
+  border-radius: var(--radius);
+  background-color: var(--surface);
+  border: 1px solid var(--line);
+}
+
+.checkupRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  padding: var(--sp-3);
+  border-radius: var(--radius-sm);
+  background-color: var(--surface-2);
+  border: 1px solid var(--line);
+}
+
+.phraseRow {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  padding: var(--sp-3) 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.phraseRow:last-child {
+  border-bottom: none;
+}
+
 @media print {
   body {
     background-color: var(--surface);

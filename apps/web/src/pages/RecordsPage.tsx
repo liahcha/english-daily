@@ -43,8 +43,13 @@ export const RecordsPage: React.FC = () => {
   );
 
   const monthlyStats = useMemo(() => {
-    const monthList = filteredProgress.filter((p) => p.date.startsWith(currentMonth));
-    const studiedDays = new Set(monthList.filter((p) => p.completed).map((p) => p.date)).size;
+    const monthList = filteredProgress.filter((p) =>
+      (p.studiedDate ?? p.date).startsWith(currentMonth),
+    );
+    const studiedDays = new Set(
+      monthList.filter((p) => p.completed).map((p) => p.studiedDate ?? p.date),
+    ).size;
+    const totalCompletedEpisodes = filteredProgress.filter((p) => p.completed).length;
     const totalMinutes = monthList.reduce((acc, p) => acc + p.minutes, 0);
     const quizScore = monthList.reduce((acc, p) => acc + p.quizScore, 0);
     const quizTotal = monthList.reduce((acc, p) => acc + p.quizTotal, 0);
@@ -52,6 +57,7 @@ export const RecordsPage: React.FC = () => {
     const masteredCount = filteredCards.filter((c) => c.state === 'mastered').length;
     return {
       studiedDays,
+      totalCompletedEpisodes,
       totalMinutes,
       savedExpressions: filteredCards.length,
       accuracy,
@@ -148,8 +154,11 @@ export const RecordsPage: React.FC = () => {
           {heatmapColumns.map((col, colIdx) => (
             <div key={colIdx} className={styles.heatmapCol} role="row">
               {col.map((dateKey) => {
-                const dayRecords = filteredProgress.filter((p) => p.date === dateKey);
+                const dayRecords = filteredProgress.filter(
+                  (p) => (p.studiedDate ?? p.date) === dateKey,
+                );
                 const level = computeHeatmapLevel(dayRecords);
+                const linkedEpisodeDate = dayRecords[0]?.date;
                 return (
                   <button
                     key={dateKey}
@@ -158,8 +167,10 @@ export const RecordsPage: React.FC = () => {
                     title={`${dateKey.slice(0, 4)}-${dateKey.slice(4, 6)}-${dateKey.slice(6, 8)} (레벨 ${level})`}
                     aria-label={`${dateKey} 학습 강도 ${level}`}
                     onClick={() => {
-                      setSelectedDate(dateKey);
-                      navigate('/script');
+                      if (linkedEpisodeDate) {
+                        setSelectedDate(linkedEpisodeDate);
+                        navigate('/study');
+                      }
                     }}
                   />
                 );

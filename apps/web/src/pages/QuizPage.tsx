@@ -41,7 +41,7 @@ const TYPE_LABEL: Record<QuizItem['type'], string> = {
   Q7: 'Q7 문장 작문',
 };
 
-export const QuizPage: React.FC = () => {
+export const QuizPage: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
   const navigate = useNavigate();
   const { content } = useActiveContent();
   const addMistake = useRoutineStore((s) => s.addMistake);
@@ -393,7 +393,7 @@ export const QuizPage: React.FC = () => {
 
   return (
     <div className={styles.stack}>
-      <DateEpisodeNavigator />
+      {!embedded && <DateEpisodeNavigator />}
       <div className={styles.rowBetween}>
         <div>
           <span className="type-caption">
