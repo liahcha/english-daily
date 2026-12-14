@@ -119,9 +119,11 @@ export const StudyPage: React.FC<{ initialStep?: StudyStep }> = ({ initialStep =
   const snap = useAudioSnapshot();
   const profile = useRoutineStore((s) => s.profile);
   const loadingContents = useRoutineStore((s) => s.loadingContents);
+  const loadingYear = useRoutineStore((s) => s.loadingYear);
   const cards = useRoutineStore((s) => s.cards);
   const progress = useRoutineStore((s) => s.progress);
   const setSelectedDate = useRoutineStore((s) => s.setSelectedDate);
+  const ensureYearLoaded = useRoutineStore((s) => s.ensureYearLoaded);
   const refreshContentsFromFirestore = useRoutineStore((s) => s.refreshContentsFromFirestore);
   const saveExpressionCard = useRoutineStore((s) => s.saveExpressionCard);
   const saveWordCard = useRoutineStore((s) => s.saveWordCard);
@@ -466,6 +468,8 @@ export const StudyPage: React.FC<{ initialStep?: StudyStep }> = ({ initialStep =
           episodes={episodesAsc}
           completedDates={completedDates}
           selectedDateKey={content.date}
+          loadingYear={loadingYear}
+          onRequestYear={(yr) => void ensureYearLoaded(yr)}
           onSelectDate={(dateKey) => {
             setSelectedDate(dateKey);
           }}

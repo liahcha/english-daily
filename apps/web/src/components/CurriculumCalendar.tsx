@@ -5,6 +5,9 @@ import styles from './CurriculumCalendar.module.css';
 
 const DOW_LABELS = ['일', '월', '화', '수', '목', '금', '토'] as const;
 const ALL_MONTHS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] as const;
+const KNOWN_YEARS = ['2026', '2025', '2024', '2023', '2022', '2021', '2020'] as const;
+
+type DayStatusFilter = 'all' | 'todo' | 'done';
 
 export interface CurriculumCalendarProps {
   course: Course;
@@ -13,6 +16,8 @@ export interface CurriculumCalendarProps {
   selectedDateKey: string;
   onSelectDate: (dateKey: string) => void;
   onOpenStudy: (dateKey: string) => void;
+  onRequestYear?: (year: string) => void;
+  loadingYear?: string | null;
 }
 
 function pad2(n: number): string {
@@ -26,9 +31,12 @@ export const CurriculumCalendar: React.FC<CurriculumCalendarProps> = ({
   selectedDateKey,
   onSelectDate,
   onOpenStudy,
+  onRequestYear,
+  loadingYear,
 }) => {
   const isListening = course === 'gwiteu';
   const [query, setQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState<DayStatusFilter>('all');
 
   const episodeByDate = useMemo(() => {
     const map = new Map<string, DailyContent>();
@@ -36,9 +44,9 @@ export const CurriculumCalendar: React.FC<CurriculumCalendarProps> = ({
     return map;
   }, [episodes]);
 
-  // Multi-year grouping (scales seamlessly from 2020 to 2026+)
-  const yearsData = useMemo(() => {
+  const yearsMap = useMemo(() => {
     const map = new Map<string, DailyContent[]>();
+    for (const y of KNOWN_YEARS) map.set(y, []);
     for (const ep of episodes) {
       const y = ep.date.slice(0, 4);
       const list = map.get(y) ?? [];
@@ -80,6 +88,17 @@ export const CurriculumCalendar: React.FC<CurriculumCalendarProps> = ({
   const yearNum = Number(activeYear) || 2026;
   const monthNum = Number(activeYm.slice(4, 6)) || 6;
 
+  // Ensure if activeYear finishes loading and activeYm has no episodes, snap to a valid month in that year
+  useEffect(() => {
+    const curList = monthBuckets.get(activeYm);
+    if (curList && curList.length > 0) return;
+    const ymsInYear = sortedYms.filter((ym) => ym.startsWith(activeYear));
+    const fallback = ymsInYear[ymsInYear.length - 1];
+    if (fallback && fallback !== activeYm) {
+      setActiveYm(fallback);
+    }
+  }, [activeYear, activeYm, monthBuckets, sortedYms]);
+
   const calendarCells = useMemo(() => {
     const firstDow = new Date(Date.UTC(yearNum, monthNum - 1, 1)).getUTCDay();
     const daysInMonth = new Date(Date.UTC(yearNum, monthNum, 0)).getUTCDate();
@@ -103,47 +122,53 @@ export const CurriculumCalendar: React.FC<CurriculumCalendarProps> = ({
   const searchHits = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return [];
+    const digits = q.replace(/[.-]/g, '');
     return episodes
-      .filter(
-        (ep) =>
+      .filter((ep) => {
+        if (statusFilter === 'done' && !completedDates.has(ep.date)) return false;
+        if (statusFilter === 'todo' && completedDates.has(ep.date)) return false;
+        return (
           ep.title.toLowerCase().includes(q) ||
           ep.titleKo.toLowerCase().includes(q) ||
           ep.topicCategory.toLowerCase().includes(q) ||
-          ep.date.includes(q.replace(/[.-]/g, '')),
-      )
-      .slice(0, 24);
-  }, [episodes, query]);
+          (digits.length >= 2 && ep.date.includes(digits))
+        );
+      })
+      .slice(0, 30);
+  }, [completedDates, episodes, query, statusFilter]);
 
   const selectYear = (yr: string) => {
+    onRequestYear?.(yr);
     const sameMonth = `${yr}${pad2(monthNum)}`;
     if (monthBuckets.has(sameMonth)) {
       setActiveYm(sameMonth);
       return;
     }
     const ymsInYear = sortedYms.filter((ym) => ym.startsWith(yr));
-    const pick = ymsInYear[ymsInYear.length - 1];
-    if (pick) setActiveYm(pick);
+    const pick = ymsInYear[ymsInYear.length - 1] ?? `${yr}${pad2(monthNum)}`;
+    setActiveYm(pick);
   };
 
+  const activeMonthEpisodes = monthBuckets.get(activeYm) ?? [];
+  const activeMonthDone = activeMonthEpisodes.filter((e) => completedDates.has(e.date)).length;
+
   return (
-    <section className={styles.calCard} aria-label="연도·월·일 학습 달력">
-      {/* Header: Active Year/Month + Quick Actions */}
+    <section className={styles.calCard} aria-label="2020-2026 연도별 학습 달력">
+      {/* Header: Active Year/Month Summary + Quick Navigation */}
       <div className={styles.calHeader}>
         <div>
           <span className="type-caption">
-            {isListening ? 'Listening' : 'Speaking'} · 총 {episodes.length}회차
+            {isListening ? 'Listening' : 'Speaking'} · {yearNum}년 {monthNum}월 ({activeMonthDone}/
+            {activeMonthEpisodes.length} 완료)
           </span>
           <h2 className={styles.monthTitle}>
             {yearNum}년 {monthNum}월
           </h2>
         </div>
 
-        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+        <div className={styles.headerControls}>
           {nextUncompleted && nextUncompleted.date !== selectedDateKey && (
-            <Button
-              variant="secondary"
-              onClick={() => onOpenStudy(nextUncompleted.date)}
-            >
+            <Button variant="secondary" onClick={() => onOpenStudy(nextUncompleted.date)}>
               다음 미완료 ({nextUncompleted.date.slice(2, 4)}.{nextUncompleted.date.slice(4, 6)}.
               {nextUncompleted.date.slice(6, 8)})
             </Button>
@@ -167,49 +192,74 @@ export const CurriculumCalendar: React.FC<CurriculumCalendarProps> = ({
         </div>
       </div>
 
-      {/* Multi-Year Selector (Scales smoothly from 2020 ~ 2026+) */}
-      {yearsData.length > 0 && (
-        <div className={styles.yearRow} role="tablist" aria-label="연도 선택">
-          {yearsData.map(([yr, list]) => {
-            const done = list.filter((e) => completedDates.has(e.date)).length;
-            const isActive = yr === activeYear;
-            return (
-              <button
-                key={yr}
-                type="button"
-                role="tab"
-                aria-selected={isActive}
-                className={`${styles.yearPill} ${
-                  isActive ? (isListening ? styles.yearPillListen : styles.yearPillActive) : ''
-                }`}
-                onClick={() => selectYear(yr)}
-              >
-                <span>{yr}년</span>
-                <span className={styles.monthCount}>
-                  {done}/{list.length}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      )}
+      {/* 7-Year Overview Grid (2026 ~ 2020) with Mini Progress Bars */}
+      <div className={styles.yearGrid} role="tablist" aria-label="연도 선택">
+        {yearsMap.map(([yr, list]) => {
+          const done = list.filter((e) => completedDates.has(e.date)).length;
+          const pct = list.length > 0 ? Math.round((done / list.length) * 100) : 0;
+          const isActive = yr === activeYear;
+          return (
+            <button
+              key={yr}
+              type="button"
+              role="tab"
+              aria-selected={isActive}
+              className={`${styles.yearCard} ${
+                isActive ? (isListening ? styles.yearCardListen : styles.yearCardActive) : ''
+              }`}
+              onClick={() => selectYear(yr)}
+            >
+              <span className={styles.yearLabel}>{yr}</span>
+              <span className={styles.yearStat}>
+                {list.length > 0 ? `${done}/${list.length}` : '불러오기'}
+              </span>
+              <div className={styles.yearBarTrack}>
+                <div
+                  className={`${styles.yearBarFill} ${isActive ? styles.yearBarFillInverse : ''}`}
+                  style={{ width: `${pct}%` }}
+                />
+              </div>
+            </button>
+          );
+        })}
+      </div>
 
-      {/* Quick Search by Title / Topic / Date (YYYYMMDD) */}
-      <input
-        type="search"
-        className={styles.searchInput}
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-        placeholder="날짜(예: 202503), 제목 또는 주제로 빠르게 찾기..."
-        aria-label="회차 빠른 검색"
-      />
+      {/* Search + Status Filter Toolbar */}
+      <div className={styles.toolbarRow}>
+        <input
+          type="search"
+          className={styles.searchInput}
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="7년 전체 검색 (예: 202105, AI, 여행, 커피)..."
+          aria-label="전체 회차 검색"
+        />
+        <div className={styles.filterGroup} role="tablist" aria-label="완료 상태 필터">
+          {(
+            [
+              ['all', '전체'],
+              ['todo', '미완료'],
+              ['done', '완료'],
+            ] as Array<[DayStatusFilter, string]>
+          ).map(([val, label]) => (
+            <button
+              key={val}
+              type="button"
+              role="tab"
+              aria-selected={statusFilter === val}
+              className={`${styles.filterBtn} ${statusFilter === val ? styles.filterBtnActive : ''}`}
+              onClick={() => setStatusFilter(val)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
 
       {query.trim() ? (
         <div className={styles.searchResults}>
           {searchHits.length === 0 ? (
-            <div style={{ fontSize: 13, color: 'var(--muted)', padding: '12px 4px' }}>
-              일치하는 회차가 없습니다.
-            </div>
+            <div className={styles.loadingNote}>일치하는 회차가 없습니다.</div>
           ) : (
             searchHits.map((ep) => {
               const isDone = completedDates.has(ep.date);
@@ -247,9 +297,13 @@ export const CurriculumCalendar: React.FC<CurriculumCalendarProps> = ({
             })
           )}
         </div>
+      ) : loadingYear === activeYear && activeMonthEpisodes.length === 0 ? (
+        <div className={styles.loadingNote}>
+          {activeYear}년 회차를 DB에서 불러오는 중입니다…
+        </div>
       ) : (
         <>
-          {/* 12-Month Grid for Selected Year */}
+          {/* 12-Month Matrix for Active Year */}
           <div className={styles.monthTabs} role="tablist" aria-label={`${yearNum}년 월 선택`}>
             {ALL_MONTHS.map((m) => {
               const ym = `${activeYear}${pad2(m)}`;
@@ -271,17 +325,19 @@ export const CurriculumCalendar: React.FC<CurriculumCalendarProps> = ({
                 >
                   <span>{m}월</span>
                   <span className={styles.monthCount}>
-                    {isEmpty ? '-' : `${done}/${list.length}`}
+                    {isEmpty ? '·' : `${done}/${list.length}`}
                   </span>
                 </button>
               );
             })}
           </div>
 
-          {/* Day of Week Row */}
+          {/* Day of Week Row (Weekends subtly dimmed for weekday clarity) */}
           <div className={styles.dowRow} aria-hidden="true">
-            {DOW_LABELS.map((d) => (
-              <div key={d}>{d}</div>
+            {DOW_LABELS.map((d, idx) => (
+              <div key={d} className={idx === 0 || idx === 6 ? styles.dowWeekend : ''}>
+                {d}
+              </div>
             ))}
           </div>
 
@@ -295,7 +351,7 @@ export const CurriculumCalendar: React.FC<CurriculumCalendarProps> = ({
               if (!ep) {
                 return (
                   <div key={cell.dateKey} className={styles.dayCell} aria-label={`${cell.day}일 휴강`}>
-                    <span className={styles.dayNumber} style={{ opacity: 0.3 }}>
+                    <span className={styles.dayNumber} style={{ opacity: 0.25 }}>
                       {cell.day}
                     </span>
                   </div>
@@ -304,9 +360,13 @@ export const CurriculumCalendar: React.FC<CurriculumCalendarProps> = ({
 
               const isDone = completedDates.has(ep.date);
               const isSelected = ep.date === selectedDateKey;
+              const dimmedByFilter =
+                (statusFilter === 'done' && !isDone) || (statusFilter === 'todo' && isDone);
+
               const cellClass = [
                 styles.dayCell,
                 styles.dayCellHasEp,
+                dimmedByFilter ? styles.dayCellDimmed : '',
                 isDone && !isSelected ? styles.dayCellDone : '',
                 isSelected
                   ? isListening
@@ -352,13 +412,16 @@ export const CurriculumCalendar: React.FC<CurriculumCalendarProps> = ({
           <div className={styles.legend}>
             <div style={{ display: 'inline-flex', gap: 14 }}>
               <span className={styles.legendItem}>
-                <span className={`${styles.legendSwatch} ${styles.swatchTodo}`} /> 학습 회차
+                <span
+                  className={`${styles.legendSwatch} ${isListening ? styles.swatchTodoListen : styles.swatchTodo}`}
+                />{' '}
+                학습 회차
               </span>
               <span className={styles.legendItem}>
                 <span className={`${styles.legendSwatch} ${styles.swatchDone}`} /> 완료
               </span>
             </div>
-            <span>날짜를 탭하면 바로 학습이 열립니다</span>
+            <span>총 {episodes.length}회차 로드됨 · 날짜 탭 시 즉시 열림</span>
           </div>
         </>
       )}

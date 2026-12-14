@@ -26,7 +26,7 @@ import { enqueueOfflineMutation, localDb } from '../db/localDb';
 import {
   deleteAllUserData,
   ensureAnonymousFirebaseSession,
-  fetchRemoteContents,
+  fetchRemoteContentsByYear,
   flushOfflineQueueToFirestore,
   hydrateUserDataFromFirestore,
   signInWithEmailAccount,
@@ -54,9 +54,35 @@ function buildDefaultProfile(uid = 'anon_local'): UserProfile {
   };
 }
 
+const SYNCED_YEARS_STORAGE_KEY = 'english_daily_synced_years_v4';
+const ALL_ARCHIVE_YEARS = ['2026', '2025', '2024', '2023', '2022', '2021', '2020'] as const;
+
+function readSyncedYears(): Set<string> {
+  if (typeof localStorage === 'undefined') return new Set();
+  try {
+    const raw = localStorage.getItem(SYNCED_YEARS_STORAGE_KEY);
+    if (!raw) return new Set();
+    return new Set(JSON.parse(raw) as string[]);
+  } catch {
+    return new Set();
+  }
+}
+
+function markYearSynced(year: string): void {
+  if (typeof localStorage === 'undefined') return;
+  const s = readSyncedYears();
+  s.add(year);
+  try {
+    localStorage.setItem(SYNCED_YEARS_STORAGE_KEY, JSON.stringify(Array.from(s)));
+  } catch {
+    // ignore storage quota
+  }
+}
+
 export interface RoutineState {
   initialized: boolean;
   loadingContents: boolean;
+  loadingYear: string | null;
   isOnline: boolean;
   offlineQueueCount: number;
   profile: UserProfile;
@@ -122,6 +148,7 @@ export interface RoutineState {
   completeWeekendReview: (review: WeeklyReview) => Promise<void>;
   applyManualFreeze: () => Promise<void>;
   syncNow: () => Promise<number>;
+  ensureYearLoaded: (year: string, force?: boolean) => Promise<number>;
   refreshContentsFromFirestore: () => Promise<number>;
   refreshOfflineAudioIds: () => Promise<void>;
   setContentStatusOverride: (status: DailyContent['status']) => Promise<void>;
@@ -140,6 +167,7 @@ let toastTimer: number | null = null;
 export const useRoutineStore = create<RoutineState>((set, get) => ({
   initialized: false,
   loadingContents: false,
+  loadingYear: null,
   isOnline: typeof navigator !== 'undefined' ? navigator.onLine : true,
   offlineQueueCount: 0,
   profile: buildDefaultProfile(),
@@ -252,32 +280,26 @@ export const useRoutineStore = create<RoutineState>((set, get) => ({
       });
     }
 
-    // Authenticate (anonymous if needed) and load 2024-2026 contents + user data from Firestore
-    // Smart 24h versioned IndexedDB cache protects Spark daily read quota even as 2020-2026 grows
-    const SYNC_VER_KEY = 'english_daily_contents_sync_ver';
-    const SYNC_AT_KEY = 'english_daily_contents_sync_at';
-    const CURRENT_SYNC_VER = 'v3_2024_2026_1304';
-    const lastVer = typeof localStorage !== 'undefined' ? localStorage.getItem(SYNC_VER_KEY) : null;
-    const lastSyncAt = Number(
-      typeof localStorage !== 'undefined' ? localStorage.getItem(SYNC_AT_KEY) || '0' : '0',
-    );
-    const shouldFetchContents =
-      contents.length < 1200 ||
-      lastVer !== CURRENT_SYNC_VER ||
-      Date.now() - lastSyncAt > 24 * 60 * 60 * 1000;
-
+    // Authenticate (anonymous if needed) and progressively load 2026 first, then 2025..2020
+    // Per-year IndexedDB caching ensures instant startup (<0.5s) and protects Spark daily quota
     try {
       const fbUser = await ensureAnonymousFirebaseSession();
       if (fbUser) {
-        const [remote, hydrated] = await Promise.all([
-          shouldFetchContents ? fetchRemoteContents() : Promise.resolve([]),
+        const syncedYears = readSyncedYears();
+        const priorityYear = initialDateKey.slice(0, 4) || '2026';
+        const hasPriorityLocal = contents.some((c) => c.date.startsWith(priorityYear));
+
+        const [priorityRemote, hydrated] = await Promise.all([
+          !syncedYears.has(priorityYear) || !hasPriorityLocal
+            ? fetchRemoteContentsByYear(priorityYear)
+            : Promise.resolve([]),
           hydrateUserDataFromFirestore(fbUser.uid),
         ]);
-        if (remote.length > 0 && typeof localStorage !== 'undefined') {
-          localStorage.setItem(SYNC_VER_KEY, CURRENT_SYNC_VER);
-          localStorage.setItem(SYNC_AT_KEY, String(Date.now()));
+        if (priorityRemote.length > 0) {
+          markYearSynced(priorityYear);
         }
-        if (remote.length > 0 || hydrated) {
+
+        if (priorityRemote.length > 0 || hydrated) {
           const [
             mergedContentsRaw,
             mergedCards,
@@ -317,6 +339,31 @@ export const useRoutineStore = create<RoutineState>((set, get) => ({
           });
         }
         await get().syncNow();
+
+        // Silently hydrate remaining unsynced years (2025..2020) in the background, 1 year at a time
+        const remainingYears = ALL_ARCHIVE_YEARS.filter(
+          (yr) => yr !== priorityYear && !readSyncedYears().has(yr),
+        );
+        if (remainingYears.length > 0) {
+          void (async () => {
+            for (const yr of remainingYears) {
+              if (readSyncedYears().has(yr)) continue;
+              try {
+                const fetched = await fetchRemoteContentsByYear(yr);
+                if (fetched.length > 0) {
+                  markYearSynced(yr);
+                  const allNow = (await localDb.contents.toArray()).filter(
+                    (c) => !c.date.startsWith('202611'),
+                  );
+                  set({ contents: allNow });
+                }
+              } catch {
+                // Stop background hydration if offline; will retry when user taps the year
+                break;
+              }
+            }
+          })();
+        }
       } else if (contents.length === 0) {
         // Offline / unconfigured Firebase fallback
         const fallback = buildSampleContents(new Date());
@@ -764,17 +811,41 @@ export const useRoutineStore = create<RoutineState>((set, get) => ({
     }
   },
 
+  ensureYearLoaded: async (year: string, force = false) => {
+    const synced = readSyncedYears();
+    const hasLocal = get().contents.some((c) => c.date.startsWith(year));
+    if (!force && synced.has(year) && hasLocal) return 0;
+
+    set({ loadingYear: year });
+    try {
+      await ensureAnonymousFirebaseSession();
+      const fetched = await fetchRemoteContentsByYear(year);
+      if (fetched.length > 0) {
+        markYearSynced(year);
+        const merged = (await localDb.contents.toArray()).filter((c) => !c.date.startsWith('202611'));
+        set({ contents: merged });
+      }
+      return fetched.length;
+    } catch {
+      return 0;
+    } finally {
+      if (get().loadingYear === year) set({ loadingYear: null });
+    }
+  },
+
   refreshContentsFromFirestore: async () => {
     set({ loadingContents: true });
     try {
       await ensureAnonymousFirebaseSession();
-      const remote = await fetchRemoteContents();
+      const activeYear = get().selectedDateKey.slice(0, 4) || '2026';
+      const fetched = await fetchRemoteContentsByYear(activeYear);
+      if (fetched.length > 0) markYearSynced(activeYear);
       const merged = (await localDb.contents.toArray()).filter((c) => !c.date.startsWith('202611'));
       set({ contents: merged });
-      get().showToast(`Firestore에서 ${remote.length}개 회차를 동기화했습니다.`);
-      return remote.length;
+      get().showToast(`${activeYear}년 회차 ${fetched.length}건을 동기화했습니다. (전체 ${merged.length}건)`);
+      return fetched.length;
     } catch {
-      get().showToast('Firestore 동기화에 실패했습니다. 네트워크 상태를 확인해 주세요.');
+      get().showToast('DB 동기화에 실패했습니다. 네트워크 상태를 확인해 주세요.');
       return 0;
     } finally {
       set({ loadingContents: false });

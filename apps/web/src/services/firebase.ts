@@ -16,6 +16,8 @@ import {
   doc,
   getDoc,
   getDocs,
+  query,
+  where,
   writeBatch,
   type Firestore,
 } from 'firebase/firestore';
@@ -129,7 +131,32 @@ export async function signOutAccount(): Promise<void> {
 }
 
 /**
- * Fetches public contents from Firestore (cached into IndexedDB so each doc is read at most 1x/day).
+ * Fetches public contents for a specific year (YYYY) from Firestore and caches into IndexedDB.
+ * Enables instant startup on active year and progressive/on-demand loading across 2020-2026 (3,200+ docs).
+ */
+export async function fetchRemoteContentsByYear(year: string): Promise<DailyContent[]> {
+  const fb = getFirebaseHandles();
+  if (!fb || !fb.auth.currentUser) return [];
+
+  const q = query(
+    collection(fb.db, 'contents'),
+    where('date', '>=', `${year}0101`),
+    where('date', '<=', `${year}1231`),
+  );
+  const snap = await getDocs(q);
+  const valid: DailyContent[] = [];
+  snap.forEach((docSnap) => {
+    const parsed = DailyContentSchema.safeParse({ id: docSnap.id, ...docSnap.data() });
+    if (parsed.success) valid.push(parsed.data);
+  });
+  if (valid.length > 0) {
+    await localDb.contents.bulkPut(valid);
+  }
+  return valid;
+}
+
+/**
+ * Fetches all public contents from Firestore (cached into IndexedDB).
  */
 export async function fetchRemoteContents(): Promise<DailyContent[]> {
   const fb = getFirebaseHandles();

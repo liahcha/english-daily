@@ -2,11 +2,11 @@
   background-color: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--radius);
-  padding: var(--sp-4);
+  padding: var(--sp-5);
   box-shadow: var(--shadow);
   display: flex;
   flex-direction: column;
-  gap: var(--sp-3);
+  gap: var(--sp-4);
 }
 
 .calHeader {
@@ -18,63 +18,162 @@
 }
 
 .monthTitle {
-  font-size: 17px;
+  font-size: 19px;
   font-weight: var(--weight-title);
   letter-spacing: -0.02em;
-  margin: 0;
+  margin: 2px 0 0;
+  font-variant-numeric: tabular-nums;
 }
 
-.yearRow {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  overflow-x: auto;
-  padding-bottom: 2px;
-}
-
-.yearPill {
-  flex: 0 0 auto;
-  min-height: 40px;
-  padding: 0 var(--sp-3);
-  border-radius: 999px;
-  border: 1px solid var(--line);
-  background-color: var(--surface-2);
-  color: var(--text);
-  font-size: 13px;
-  font-weight: var(--weight-label);
+.headerControls {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  cursor: pointer;
+  flex-wrap: wrap;
 }
 
-.yearPillActive {
+/* 7-Year Overview Grid (2020 ~ 2026+) */
+.yearGrid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+@media (min-width: 600px) {
+  .yearGrid {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+  }
+}
+
+.yearCard {
+  min-height: 54px;
+  padding: 6px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  background-color: var(--surface-2);
+  color: var(--text);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  cursor: pointer;
+  transition:
+    border-color 0.14s ease,
+    background-color 0.14s ease,
+    transform 0.1s ease;
+}
+
+.yearCard:hover {
+  border-color: var(--accent);
+  transform: translateY(-1px);
+}
+
+.yearCardActive {
   border-color: var(--accent);
   background-color: var(--accent);
   color: var(--accent-ink);
 }
 
-.yearPillListen {
+.yearCardListen {
   border-color: var(--listen-accent);
   background-color: var(--listen-accent);
   color: var(--accent-ink);
 }
 
+.yearLabel {
+  font-size: 13px;
+  font-weight: var(--weight-title);
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.yearStat {
+  font-size: 10px;
+  opacity: 0.85;
+  font-variant-numeric: tabular-nums;
+}
+
+.yearBarTrack {
+  width: 100%;
+  height: 3px;
+  border-radius: 999px;
+  background-color: var(--line);
+  overflow: hidden;
+}
+
+.yearBarFill {
+  height: 100%;
+  border-radius: 999px;
+  background-color: var(--success);
+}
+
+.yearBarFillInverse {
+  background-color: var(--accent-ink);
+}
+
+/* Search + Status Filter Toolbar */
+.toolbarRow {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+}
+
+.searchInput {
+  flex: 1 1 200px;
+  min-height: 42px;
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  background-color: var(--surface-2);
+  color: var(--text);
+  font-size: 14px;
+}
+
+.filterGroup {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: var(--radius-sm);
+  background-color: var(--surface-2);
+  border: 1px solid var(--line);
+  gap: 2px;
+}
+
+.filterBtn {
+  min-height: 36px;
+  padding: 0 10px;
+  border: none;
+  border-radius: calc(var(--radius-sm) - 3px);
+  background-color: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: var(--weight-label);
+  cursor: pointer;
+}
+
+.filterBtnActive {
+  background-color: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow-sm);
+}
+
+/* 12-Month Matrix */
 .monthTabs {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: var(--sp-1);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
 }
 
 @media (min-width: 520px) {
   .monthTabs {
-    grid-template-columns: repeat(6, 1fr);
+    grid-template-columns: repeat(6, minmax(0, 1fr));
   }
 }
 
 .monthTab {
-  min-height: 42px;
-  padding: var(--sp-1);
+  min-height: 44px;
+  padding: 4px 6px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--line);
   background-color: var(--surface-2);
@@ -87,54 +186,49 @@
   font-size: 12px;
   font-weight: var(--weight-label);
   cursor: pointer;
+  transition: border-color 0.12s ease, background-color 0.12s ease;
+}
+
+.monthTab:hover:not(:disabled) {
+  border-color: var(--accent);
 }
 
 .monthTabEmpty {
-  opacity: 0.35;
+  opacity: 0.3;
   cursor: not-allowed;
 }
 
 .monthTabActive {
   border-color: var(--accent);
-  background-color: var(--accent);
-  color: var(--accent-ink);
+  background-color: var(--accent-soft);
+  color: var(--accent);
 }
 
 .monthTabListen {
   border-color: var(--listen-accent);
-  background-color: var(--listen-accent);
-  color: var(--accent-ink);
+  background-color: var(--listen-soft);
+  color: var(--listen-accent);
 }
 
 .monthCount {
   font-size: 10px;
-  opacity: 0.85;
+  opacity: 0.8;
   font-variant-numeric: tabular-nums;
 }
 
-.searchInput {
-  width: 100%;
-  min-height: 42px;
-  padding: var(--sp-2) var(--sp-3);
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--line);
-  background-color: var(--surface-2);
-  color: var(--text);
-  font-size: 14px;
-}
-
+/* Search Results */
 .searchResults {
   display: flex;
   flex-direction: column;
-  gap: var(--sp-1);
-  max-height: 260px;
+  gap: 6px;
+  max-height: 280px;
   overflow-y: auto;
 }
 
 .searchRow {
   width: 100%;
   text-align: left;
-  min-height: 48px;
+  min-height: 50px;
   padding: var(--sp-2) var(--sp-3);
   border-radius: var(--radius-sm);
   border: 1px solid var(--line);
@@ -151,24 +245,30 @@
   border-color: var(--accent);
 }
 
+/* 7-Column Calendar Grid */
 .dowRow {
   display: grid;
-  grid-template-columns: repeat(7, 1fr);
-  gap: var(--sp-1);
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
   text-align: center;
   font-size: 11px;
   font-weight: var(--weight-label);
   color: var(--muted);
+  padding-bottom: 2px;
+}
+
+.dowWeekend {
+  opacity: 0.45;
 }
 
 .daysGrid {
   display: grid;
-  grid-template-columns: repeat(7, 1fr);
-  gap: var(--sp-1);
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
 }
 
 .dayCell {
-  min-height: 46px;
+  min-height: 48px;
   border-radius: var(--radius-sm);
   border: 1px solid transparent;
   background-color: transparent;
@@ -187,12 +287,19 @@
   border-color: var(--line);
   color: var(--text);
   cursor: pointer;
-  transition: border-color 0.14s ease, background-color 0.14s ease, transform 0.1s ease;
+  transition:
+    border-color 0.14s ease,
+    background-color 0.14s ease,
+    transform 0.1s ease;
 }
 
 .dayCellHasEp:hover {
   border-color: var(--accent);
   transform: translateY(-1px);
+}
+
+.dayCellDimmed {
+  opacity: 0.25;
 }
 
 .dayCellDone {
@@ -205,12 +312,14 @@
   background-color: var(--accent);
   border-color: var(--accent);
   color: var(--accent-ink);
+  box-shadow: var(--shadow-sm);
 }
 
 .dayCellSelectedListen {
   background-color: var(--listen-accent);
   border-color: var(--listen-accent);
   color: var(--accent-ink);
+  box-shadow: var(--shadow-sm);
 }
 
 .dayNumber {
@@ -240,6 +349,15 @@
   background-color: var(--accent-ink);
 }
 
+.loadingNote {
+  font-size: 12px;
+  color: var(--muted);
+  text-align: center;
+  padding: var(--sp-3);
+  border-radius: var(--radius-sm);
+  background-color: var(--surface-2);
+}
+
 .legend {
   display: flex;
   align-items: center;
@@ -248,6 +366,8 @@
   flex-wrap: wrap;
   font-size: 12px;
   color: var(--muted);
+  padding-top: var(--sp-1);
+  border-top: 1px solid var(--line);
 }
 
 .legendItem {
@@ -265,6 +385,10 @@
 
 .swatchTodo {
   background-color: var(--accent);
+}
+
+.swatchTodoListen {
+  background-color: var(--listen-accent);
 }
 
 .swatchDone {

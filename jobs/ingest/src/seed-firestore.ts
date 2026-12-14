@@ -30,8 +30,11 @@ async function resolveServiceAccountJson(): Promise<string | null> {
 
 async function main(): Promise<void> {
   const yearArg = process.argv.find((a) => a.startsWith('--year='))?.split('=')[1];
+  const yearsSet = yearArg ? new Set(yearArg.split(',').map((y) => y.trim())) : null;
   const allContents = await loadParsedH1Contents();
-  const contents = yearArg ? allContents.filter((c) => c.date.startsWith(yearArg)) : allContents;
+  const contents = yearsSet
+    ? allContents.filter((c) => yearsSet.has(c.date.slice(0, 4)))
+    : allContents;
   const saJson = await resolveServiceAccountJson();
 
   if (!saJson) {

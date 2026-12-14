@@ -19,7 +19,7 @@
 /jobs/ingest           PDF 텍스트 파싱(parse-pdfs.ts) 및 콘텐츠 반영 스크립트(seed-firestore.ts)
 /workers/writing-proxy 영작 첨삭용 프록시 워커
 /prompts/v1            학습 콘텐츠 생성·검증용 프롬프트 모음
-/backup-pdfs/YYYY/MM   연도·월별 원본 학습 PDF 백업 아카이브 (2024~2026)
+/backup-pdfs/YYYY/MM   연도·월별 원본 학습 PDF 백업 아카이브 (2020~2026)
 /private-materials     로컬 임시 추출 스크립트 및 중간 파싱 JSON (Git 제외)
 firestore.rules        운영 모드 보안 규칙
 firestore.indexes.json 복합 인덱스 정의
