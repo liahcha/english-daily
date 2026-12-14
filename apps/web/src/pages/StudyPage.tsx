@@ -1,9 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import {
   diffWords,
   getCourseLabel,
+  getDueCards,
+  getEffectiveStreakCount,
+  getKstParts,
   lookupWordGlossary,
+  parseKstDateKey,
   type ScriptLine,
   type WordDiffToken,
   type WordGlossaryEntry,
@@ -17,8 +21,10 @@ import {
   IconCalendar,
   IconChevronLeft,
   IconChevronRight,
+  IconFlame,
   IconHeadphones,
   IconMic,
+  Skeleton,
 } from '@routine/ui';
 import { CurriculumCalendar } from '../components/CurriculumCalendar';
 import { localDb, saveShadowRecording } from '../db/localDb';
@@ -106,13 +112,17 @@ function findKeyMaskRanges(line: ScriptLine, keyExpressions: string[]): MaskRang
   return merged;
 }
 
+const DOW_KO = ['일', '월', '화', '수', '목', '금', '토'] as const;
+
 export const StudyPage: React.FC<{ initialStep?: StudyStep }> = ({ initialStep = 'script' }) => {
-  const navigate = useNavigate();
   const { course, content, courseHistory } = useActiveContent();
   const snap = useAudioSnapshot();
+  const profile = useRoutineStore((s) => s.profile);
+  const loadingContents = useRoutineStore((s) => s.loadingContents);
   const cards = useRoutineStore((s) => s.cards);
   const progress = useRoutineStore((s) => s.progress);
   const setSelectedDate = useRoutineStore((s) => s.setSelectedDate);
+  const refreshContentsFromFirestore = useRoutineStore((s) => s.refreshContentsFromFirestore);
   const saveExpressionCard = useRoutineStore((s) => s.saveExpressionCard);
   const saveWordCard = useRoutineStore((s) => s.saveWordCard);
   const recordStudyActivity = useRoutineStore((s) => s.recordStudyActivity);
@@ -198,15 +208,32 @@ export const StudyPage: React.FC<{ initialStep?: StudyStep }> = ({ initialStep =
     [content],
   );
 
+  const nextUncompleted = useMemo(
+    () => episodesAsc.find((ep) => !completedDates.has(ep.date)) ?? null,
+    [completedDates, episodesAsc],
+  );
+
+  const effectiveStreak = getEffectiveStreakCount(profile.streak, new Date());
+  const dueInfo = getDueCards(cards, new Date());
+
   if (!content) {
+    if (loadingContents) {
+      return (
+        <div className={styles.stack}>
+          <Skeleton height={44} />
+          <Skeleton height={120} />
+          <Skeleton height={180} />
+        </div>
+      );
+    }
     return (
       <EmptyState
         icon="📚"
-        title="선택된 학습 회차가 없습니다"
-        description="커리큘럼에서 공부할 월과 날짜를 선택해 주세요."
+        title="학습 콘텐츠를 불러올 수 있습니다"
+        description="DB에서 2025~2026년 Listening · Speaking 회차를 동기화해 주세요."
         action={
-          <Button variant="primary" onClick={() => navigate('/')}>
-            커리큘럼으로 이동
+          <Button variant="primary" onClick={() => void refreshContentsFromFirestore()}>
+            ↻ DB에서 회차 불러오기
           </Button>
         }
       />
@@ -218,6 +245,7 @@ export const StudyPage: React.FC<{ initialStep?: StudyStep }> = ({ initialStep =
   const isCompleted = Boolean(
     progress.find((p) => p.id === `${content.course}_${content.date}`)?.completed,
   );
+  const dow = DOW_KO[getKstParts(parseKstDateKey(content.date)).dayOfWeek] ?? '';
 
   const handleCompleteAndNext = async () => {
     await recordStudyActivity({
@@ -233,8 +261,7 @@ export const StudyPage: React.FC<{ initialStep?: StudyStep }> = ({ initialStep =
       setStep('script');
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } else {
-      showToast('🎉 이 과정의 모든 회차를 완료했습니다!');
-      navigate('/');
+      showToast('🎉 이 트랙의 모든 회차를 완료했습니다!');
     }
   };
 
@@ -379,35 +406,20 @@ export const StudyPage: React.FC<{ initialStep?: StudyStep }> = ({ initialStep =
 
   return (
     <div className={styles.stack}>
-      {/* Compact Top Episode Navigation Bar */}
+      {/* Unified Minimal Top Bar: Streak · Progress · Multi-Year Date Calendar Picker */}
       <div className={styles.rowBetween}>
         <div className={styles.rowWrap}>
-          <Button variant="ghost" onClick={() => navigate('/')}>
-            <IconChevronLeft size={16} />
-            커리큘럼
-          </Button>
           <Button
             variant={showCalendarDrawer ? 'primary' : 'secondary'}
             onClick={() => setShowCalendarDrawer((v) => !v)}
             aria-expanded={showCalendarDrawer}
           >
             <IconCalendar size={15} />
-            날짜 달력
+            {content.date.slice(0, 4)}.{content.date.slice(4, 6)}.{content.date.slice(6, 8)} ({dow})
+            {showCalendarDrawer ? ' ▴' : ' ▾'}
           </Button>
-        </div>
-
-        <div className={styles.rowWrap}>
-          <Badge tone={isListening ? 'success' : 'accent'}>
-            {isListening ? <IconHeadphones size={13} /> : <IconMic size={13} />}
-            {courseLabel.shortName} · {content.date.slice(0, 4)}.{content.date.slice(4, 6)}.
-            {content.date.slice(6, 8)}
-          </Badge>
-          {isCompleted && <Badge tone="success">✓ 완료</Badge>}
-        </div>
-
-        <div className={styles.rowWrap}>
           <Button
-            variant="secondary"
+            variant="ghost"
             disabled={!prevEp}
             onClick={() => prevEp && setSelectedDate(prevEp.date)}
             aria-label="이전 회차"
@@ -415,7 +427,7 @@ export const StudyPage: React.FC<{ initialStep?: StudyStep }> = ({ initialStep =
             <IconChevronLeft size={16} />
           </Button>
           <Button
-            variant="secondary"
+            variant="ghost"
             disabled={!nextEp}
             onClick={() => nextEp && setSelectedDate(nextEp.date)}
             aria-label="다음 회차"
@@ -423,9 +435,31 @@ export const StudyPage: React.FC<{ initialStep?: StudyStep }> = ({ initialStep =
             <IconChevronRight size={16} />
           </Button>
         </div>
+
+        <div className={styles.rowWrap}>
+          <Badge tone={isListening ? 'success' : 'accent'}>
+            {isListening ? <IconHeadphones size={13} /> : <IconMic size={13} />}
+            {courseLabel.shortName} {completedDates.size}/{episodesAsc.length}
+          </Badge>
+          <Badge tone="neutral">
+            <IconFlame size={13} /> {effectiveStreak}일
+          </Badge>
+          {dueInfo.dueCards.length > 0 && (
+            <Link to="/flashcards" style={{ textDecoration: 'none' }}>
+              <Badge tone="accent">복습 {dueInfo.dueCards.length}</Badge>
+            </Link>
+          )}
+          <Button
+            variant="ghost"
+            onClick={() => void refreshContentsFromFirestore()}
+            aria-label="DB 동기화"
+          >
+            ↻
+          </Button>
+        </div>
       </div>
 
-      {/* Inline Calendar Drawer for Instant Date Switching */}
+      {/* Expandable Multi-Year (2020~2026+) Calendar Drawer */}
       {showCalendarDrawer && (
         <CurriculumCalendar
           course={course}
@@ -442,15 +476,30 @@ export const StudyPage: React.FC<{ initialStep?: StudyStep }> = ({ initialStep =
         />
       )}
 
-      {/* Title */}
-      <div>
-        <h1 className="type-display">{content.title}</h1>
-        <p className={styles.mutedText} style={{ marginTop: 4 }}>
-          {content.titleKo} · {content.topicCategory}
-        </p>
+      {/* Clean Editorial Episode Header */}
+      <div className={styles.rowBetween}>
+        <div style={{ minWidth: 0 }}>
+          <div className={styles.rowWrap} style={{ marginBottom: 4 }}>
+            <Badge tone="neutral">Day {content.dayNo}</Badge>
+            <Badge tone="neutral">{content.topicCategory}</Badge>
+            {isCompleted && <Badge tone="success">✓ 학습 완료</Badge>}
+          </div>
+          <h1 className="type-display">{content.title}</h1>
+          <p className={styles.mutedText} style={{ marginTop: 4 }}>
+            {content.titleKo}
+          </p>
+        </div>
+        {isCompleted && nextUncompleted && nextUncompleted.date !== content.date && (
+          <Button
+            variant="secondary"
+            onClick={() => setSelectedDate(nextUncompleted.date)}
+          >
+            다음 미완료 회차 →
+          </Button>
+        )}
       </div>
 
-      {/* Dedicated Full-Episode Continuous Listening Bar (Speaking & Listening) */}
+      {/* Dedicated Full-Episode Continuous Listening + Working -5s/+5s Bar */}
       <div className={styles.audioActionBar}>
         <div className={styles.rowWrap}>
           <Button
@@ -473,9 +522,23 @@ export const StudyPage: React.FC<{ initialStep?: StudyStep }> = ({ initialStep =
               ? `❚❚ 전체 듣기 중지 (${snap.activeLineIdx + 1}/${content.script.length})`
               : `▶ 오늘의 전체 듣기 (${content.script.length}문장)`}
           </Button>
+          <Button
+            variant="secondary"
+            onClick={() => audioEngine.seekBySeconds(-5)}
+            aria-label="5초 뒤로"
+          >
+            -5s
+          </Button>
+          <Button
+            variant="secondary"
+            onClick={() => audioEngine.seekBySeconds(5)}
+            aria-label="5초 앞으로"
+          >
+            +5s
+          </Button>
           {snap.contentId === content.id && snap.activeLineIdx > 0 && (
             <Button
-              variant="secondary"
+              variant="ghost"
               onClick={() => audioEngine.playAllFromStart(content)}
               aria-label="1번 문장부터 처음부터 전체 듣기"
             >

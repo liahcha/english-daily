@@ -11,6 +11,8 @@ firestore-debug.log
 private-materials/
 apps/web/public/local-pdfs/
 *.pdf
+!backup-pdfs/
+!backup-pdfs/**/*.pdf
 .DS_Store
 *.tsbuildinfo
 playwright-report/

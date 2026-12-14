@@ -119,6 +119,8 @@ class PersistentAudioEngine {
   private audioEl: HTMLAudioElement | null = null;
   private content: DailyContent | null = null;
   private rafTimer: number | null = null;
+  private ttsProgressTimer: number | null = null;
+  private ttsLineStartedAt = 0;
   private speakTimer: number | null = null;
   private nextLineTimer: number | null = null;
   private selectedVoice: SpeechSynthesisVoice | null = null;
@@ -320,20 +322,69 @@ class PersistentAudioEngine {
   }
 
   seekToMs(ms: number): void {
+    if (!this.content || this.content.script.length === 0) return;
     const clamped = Math.max(0, Math.min(this.state.durationMs, ms));
-    this.state.currentTimeMs = clamped;
     const idx = this.findLineIndexAt(clamped);
+    if (idx !== this.state.repeatLineIdx) {
+      this.state.repeatLineIdx = null;
+      this.state.repeatCount = 0;
+      this.state.repeatRemaining = 0;
+    }
     this.state.activeLineIdx = idx;
     if (this.audioEl) {
+      this.state.currentTimeMs = clamped;
       this.audioEl.currentTime = clamped / 1000;
-    } else if (this.state.isPlaying) {
-      this.playCurrentTtsLine();
+    } else {
+      const targetLine = this.content.script[idx];
+      this.state.currentTimeMs = targetLine ? targetLine.startMs : clamped;
+      if (this.state.isPlaying) {
+        this.playCurrentTtsLine();
+      }
     }
     this.emit();
   }
 
   seekBySeconds(deltaSec: number): void {
-    this.seekToMs(this.state.currentTimeMs + deltaSec * 1000);
+    if (!this.content || this.content.script.length === 0) return;
+    if (this.audioEl) {
+      this.seekToMs(this.state.currentTimeMs + deltaSec * 1000);
+      return;
+    }
+
+    const lines = this.content.script;
+    const curIdx = Math.max(0, Math.min(lines.length - 1, this.state.activeLineIdx));
+    const curLine = lines[curIdx]!;
+    const targetMs = Math.max(0, Math.min(this.state.durationMs, this.state.currentTimeMs + deltaSec * 1000));
+    let targetIdx = this.findLineIndexAt(targetMs);
+
+    if (deltaSec > 0 && targetIdx <= curIdx) {
+      // Ensure +5s always advances forward instead of trapping on a long sentence
+      targetIdx = Math.min(lines.length - 1, curIdx + 1);
+    } else if (deltaSec < 0 && targetIdx >= curIdx) {
+      const elapsedInLine = this.state.currentTimeMs - curLine.startMs;
+      // If >2.5s into the sentence while playing, replay current line; otherwise step to previous line
+      if (this.state.isPlaying && elapsedInLine > 2500) {
+        targetIdx = curIdx;
+      } else {
+        targetIdx = Math.max(0, curIdx - 1);
+      }
+    }
+
+    if (targetIdx !== this.state.repeatLineIdx) {
+      this.state.repeatLineIdx = null;
+      this.state.repeatCount = 0;
+      this.state.repeatRemaining = 0;
+    }
+
+    const targetLine = lines[targetIdx]!;
+    this.state.activeLineIdx = targetIdx;
+    this.state.currentTimeMs = targetLine.startMs;
+
+    if (this.state.isPlaying) {
+      this.playCurrentTtsLine();
+    } else {
+      this.emit();
+    }
   }
 
   jumpToLine(lineIdx: number, autoPlay = true): void {
@@ -410,6 +461,8 @@ class PersistentAudioEngine {
       return;
     }
     this.state.currentTimeMs = line.startMs;
+    this.ttsLineStartedAt = performance.now();
+    this.startTtsProgressLoop(line);
     this.emit();
 
     this.speakWithClearFemaleVoice(line.en, this.state.speed, (spokenSeq) => {
@@ -513,10 +566,34 @@ class PersistentAudioEngine {
     }, 80);
   }
 
+  private startTtsProgressLoop(line: ScriptLine): void {
+    if (this.ttsProgressTimer !== null) {
+      window.clearInterval(this.ttsProgressTimer);
+      this.ttsProgressTimer = null;
+    }
+    this.ttsProgressTimer = window.setInterval(() => {
+      if (!this.state.isPlaying || this.audioEl) {
+        if (this.ttsProgressTimer !== null) {
+          window.clearInterval(this.ttsProgressTimer);
+          this.ttsProgressTimer = null;
+        }
+        return;
+      }
+      const elapsed = (performance.now() - this.ttsLineStartedAt) * this.state.speed;
+      const maxMs = Math.max(line.startMs, line.endMs - 120);
+      this.state.currentTimeMs = Math.min(maxMs, line.startMs + elapsed);
+      this.emit();
+    }, 200);
+  }
+
   private stopLoop(): void {
     if (this.rafTimer !== null) {
       window.clearInterval(this.rafTimer);
       this.rafTimer = null;
+    }
+    if (this.ttsProgressTimer !== null) {
+      window.clearInterval(this.ttsProgressTimer);
+      this.ttsProgressTimer = null;
     }
   }
 

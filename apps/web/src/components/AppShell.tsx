@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
-import { getCourseLabel, getDueCards } from '@routine/core';
+import { getCourseLabel, getDueCards, getEffectiveStreakCount } from '@routine/core';
 import {
   Badge,
   Button,
@@ -8,8 +8,8 @@ import {
   IconBarChart,
   IconBookmark,
   IconCalendar,
+  IconFlame,
   IconHeadphones,
-  IconHome,
   IconLayers,
   IconMic,
   IconSettings,
@@ -31,11 +31,11 @@ const INSTALL_DISMISS_KEY = 'english_daily_install_dismissed_at';
 const FOURTEEN_DAYS_MS = 14 * 24 * 60 * 60 * 1000;
 
 const PRIMARY_TABS = [
-  { to: '/', label: '커리큘럼', Icon: IconHome },
-  { to: '/study', label: '학습실', Icon: IconHeadphones },
+  { to: '/', label: '학습', Icon: IconHeadphones },
   { to: '/vault', label: '표현함', Icon: IconBookmark },
   { to: '/flashcards', label: '암기', Icon: IconLayers },
   { to: '/records', label: '기록', Icon: IconBarChart },
+  { to: '/settings', label: '설정', Icon: IconSettings },
 ] as const;
 
 export const AppShell: React.FC = () => {
@@ -53,6 +53,7 @@ export const AppShell: React.FC = () => {
   const [showIosHint, setShowIosHint] = useState(false);
 
   const dueInfo = getDueCards(cards, new Date());
+  const effectiveStreak = getEffectiveStreakCount(profile.streak, new Date());
   const unresolvedMistakes = mistakes.filter((m) => !m.resolved).length;
   const iconSrc = `${import.meta.env.BASE_URL || '/'}icons/icon-192.png`;
 
@@ -214,11 +215,12 @@ export const AppShell: React.FC = () => {
             <span>English Daily</span>
           </Link>
           <div className={styles.headerActions}>
-            <Link to="/flashcards" className={styles.headerLink}>
-              암기 {dueInfo.totalDue > 0 ? `(${dueInfo.totalDue})` : ''}
+            <Link to="/records" className={styles.headerLink} aria-label={`연속 학습 ${effectiveStreak}일`}>
+              <IconFlame size={15} />
+              <span style={{ marginLeft: 4 }}>{effectiveStreak}일</span>
             </Link>
-            <Link to="/settings" className={styles.headerLink} aria-label="설정">
-              <IconSettings size={17} />
+            <Link to="/flashcards" className={styles.headerLink}>
+              복습 {dueInfo.totalDue > 0 ? `(${dueInfo.totalDue})` : ''}
             </Link>
           </div>
         </div>
@@ -258,7 +260,7 @@ export const AppShell: React.FC = () => {
           </nav>
 
           <div className={styles.sideSection}>
-            <span className="type-caption">도구 · 설정</span>
+            <span className="type-caption">더보기</span>
             <NavLink
               to="/weekend"
               className={({ isActive }) =>
@@ -267,15 +269,6 @@ export const AppShell: React.FC = () => {
             >
               <IconCalendar size={18} />
               <span>주말 복습</span>
-            </NavLink>
-            <NavLink
-              to="/settings"
-              className={({ isActive }) =>
-                `${styles.sideLink} ${isActive ? styles.sideLinkActive : ''}`
-              }
-            >
-              <IconSettings size={18} />
-              <span>설정</span>
             </NavLink>
             <NavLink
               to="/qa"

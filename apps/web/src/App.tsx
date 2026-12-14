@@ -3,7 +3,6 @@ import { HashRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Skeleton } from '@routine/ui';
 import { AppShell } from './components/AppShell';
-import { HomePage } from './pages/HomePage';
 import { StudyPage } from './pages/StudyPage';
 import { FlashcardPage } from './pages/FlashcardPage';
 import { WeekendReviewPage } from './pages/WeekendReviewPage';
@@ -45,7 +44,7 @@ export const App: React.FC = () => {
       <HashRouter>
         <Routes>
           <Route element={<AppShell />}>
-            <Route path="/" element={<HomePage />} />
+            <Route path="/" element={<StudyPage initialStep="script" />} />
             <Route path="/study" element={<StudyPage initialStep="script" />} />
             <Route path="/script" element={<StudyPage initialStep="script" />} />
             <Route path="/note" element={<StudyPage initialStep="note" />} />

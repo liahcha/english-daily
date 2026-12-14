@@ -515,6 +515,27 @@ function buildListeningFromPdf(raw: RawPdfEntry, dayNo: number): DailyContent {
   );
   const extraQuizzes: QuizItem[] = [];
 
+  // Fallback Q1 meaning quizzes for 4-page Listening PDFs without Page 5 comprehension page
+  if (compQuizzes.length === 0 && keyExpressions.length >= 4) {
+    for (let qi = 0; qi < 2; qi++) {
+      const target = keyExpressions[qi]!;
+      const distractors = keyExpressions
+        .filter((k) => k.id !== target.id && k.meaningKo !== target.meaningKo)
+        .slice(qi, qi + 3)
+        .map((k) => k.meaningKo);
+      if (distractors.length >= 3) {
+        extraQuizzes.push({
+          id: `${id}_q1_${qi + 1}`,
+          type: 'Q1',
+          prompt: `청취 핵심 표현 '${target.expr}'의 의미로 가장 알맞은 것은?`,
+          options: [target.meaningKo, ...distractors.slice(0, 3)],
+          answer: target.meaningKo,
+          explanationKo: `'${target.expr}'은(는) "${target.meaningKo}" 뜻으로 쓰였습니다.`,
+        });
+      }
+    }
+  }
+
   for (let i = 0; i < Math.min(2, script.length); i++) {
     const line = script[i * 2] ?? script[i]!;
     const words = line.en.split(/\s+/).filter((w) => /^[A-Za-z'-]{5,}$/.test(w));
@@ -553,12 +574,14 @@ function buildListeningFromPdf(raw: RawPdfEntry, dayNo: number): DailyContent {
   const topicCategory = mapTopicCategory(p1.category, p1.title);
   const topExps = keyExpressions.slice(0, 5);
 
+  const cleanTitle = p1.title.replace(/^\d{1,2}\s*(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day\s+/i, '').trim() || p1.title;
+
   return DailyContentSchema.parse({
     id,
     course: 'gwiteu',
     date,
     dayNo,
-    title: p1.title,
+    title: cleanTitle,
     titleKo: p1.titleKo,
     difficultyRange: 'B2–C1',
     topicCategory,
@@ -700,6 +723,10 @@ function parseSpkPage2(page2: string): {
   return { titleKo, koreanEssay, studyQuestions };
 }
 
+function cleanSpkDots(text: string): string {
+  return text.replace(/●+/g, ' ');
+}
+
 function parseSpkPage3(page3: string): {
   titleEn: string;
   englishEssay: string;
@@ -713,11 +740,13 @@ function parseSpkPage3(page3: string): {
   const keyIdx = lines.findIndex(
     (l, i) =>
       /^KEY\s*EXPRESSIONS?$/i.test(l) ||
+      /^KEY$/i.test(l) ||
       (/^KEY$/i.test(l) && lines[i + 1] && /^EXPRESSIONS?$/i.test(lines[i + 1]!)),
   );
 
   const bodySlice = (keyIdx >= 0 ? lines.slice(0, keyIdx) : lines).filter((l) => {
     if (/upgrade your speaking skills/i.test(l)) return false;
+    if (/^Speech\s*Practice$/i.test(l)) return false;
     if (/^본 PDF|^저작권법/.test(l)) return false;
     return true;
   });
@@ -746,7 +775,7 @@ function parseSpkPage4Patterns(page4: string): SentencePattern[] {
     .filter(
       (l) =>
         Boolean(l) &&
-        !/^(Pattern)+(\s*Practice)?$/i.test(l) &&
+        !/^(Speech\s*)?(Pattern)+(\s*Practice)?$/i.test(l) &&
         !/upgrade your speaking skills/i.test(l),
     );
 
@@ -809,6 +838,7 @@ function parseSpkPage5Dialogue(page5: string): {
   const keyIdx = lines.findIndex(
     (l, i) =>
       /^KEY\s*EXPRESSIONS?$/i.test(l) ||
+      /^KEY$/i.test(l) ||
       (/^KEY$/i.test(l) && lines[i + 1] && /^EXPRESSIONS?$/i.test(lines[i + 1]!)),
   );
 
@@ -854,14 +884,23 @@ function buildSpeakingFromPdf(raw: RawPdfEntry, dayNo: number): DailyContent {
   const date = `${match[1]}${match[2]}`;
   const id = `ipteu_${date}`;
 
-  const p1 = parseSpkPage1(raw.pages[0] ?? '');
-  const p2 = parseSpkPage2(raw.pages[1] ?? '');
-  const p3 = parseSpkPage3(raw.pages[2] ?? '');
-  const patterns = parseSpkPage4Patterns(raw.pages[3] ?? '');
-  const p5 = parseSpkPage5Dialogue(raw.pages[4] ?? '');
+  const cleanPages = raw.pages.map((pg) => cleanSpkDots(pg ?? ''));
+  const isFourPage = raw.pageCount <= 4;
 
-  const title = p3.titleEn || p1.title;
-  const titleKo = p2.titleKo || p1.titleKo;
+  const p1 = parseSpkPage1(cleanPages[0] ?? '');
+  const p2 = isFourPage
+    ? {
+        titleKo: p1.titleKo,
+        koreanEssay: `${p1.titleKo || p1.title} 주제에 대한 핵심 말하기 원문과 패턴·실전 대화입니다.`,
+        studyQuestions: [] as string[],
+      }
+    : parseSpkPage2(cleanPages[1] ?? '');
+  const p3 = parseSpkPage3(isFourPage ? (cleanPages[1] ?? '') : (cleanPages[2] ?? ''));
+  const patterns = parseSpkPage4Patterns(isFourPage ? (cleanPages[2] ?? '') : (cleanPages[3] ?? ''));
+  const p5 = parseSpkPage5Dialogue(isFourPage ? (cleanPages[3] ?? '') : (cleanPages[4] ?? ''));
+
+  const title = p3.titleEn || p1.title || `Speaking Day ${dayNo}`;
+  const titleKo = p2.titleKo || p1.titleKo || title;
 
   // Combine Key Expressions from Page 3 (Monologue), Page 5 (Dialogue), Page 1 (Brainstorming)
   const phraseMap = new Map<string, { expr: string; meaningKo: string; source: string }>();
@@ -958,6 +997,16 @@ function buildSpeakingFromPdf(raw: RawPdfEntry, dayNo: number): DailyContent {
   }
 
   // Speaking-Focused Quizzes: Q1(Meaning) x1 + Q4(Word Order) x2 + Q6(Shadowing) x2 + Q7(Writing) x1
+  if (keyExpressions.length === 0) {
+    keyExpressions.push({
+      id: `${id}_exp_1`,
+      expr: patterns[0]?.frame ?? title,
+      meaningKo: patterns[0]?.slots[0] ?? titleKo,
+      nuanceKo: '[Speaking] 핵심 표현',
+      examples: [allEnSentences[0] ?? title],
+      level: 'B1',
+    });
+  }
   const e0 = keyExpressions[0]!;
   const e1 = keyExpressions[1] ?? e0;
   const e2 = keyExpressions[2] ?? e0;
