@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   ARCHIVE_TOPICS,
   ERROR_TAG_LABELS_KO,
@@ -15,19 +16,34 @@ import { useRoutineStore } from '../store/useRoutineStore';
 import styles from './Pages.module.css';
 
 type VaultTab = 'expressions' | 'mistakes';
-type ViewMode = 'grouped' | 'list';
+type ViewMode = 'topic' | 'alpha' | 'list';
+
+const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
 
 const ITEM_TYPE_LABELS: Record<ArchiveItemType, string> = {
   word: '단어',
   idiom: '숙어',
-  expression: '주요 표현',
+  expression: '표현',
   pattern: '패턴',
 };
 
+function formatStudyDate(yyyymmdd: string): string {
+  if (!/^\d{8}$/.test(yyyymmdd)) return yyyymmdd;
+  return `${yyyymmdd.slice(0, 4)}.${yyyymmdd.slice(4, 6)}.${yyyymmdd.slice(6, 8)}`;
+}
+
+function getAlphaBucket(expr: string): string {
+  const m = expr.trim().match(/[A-Za-z]/);
+  return m ? m[0].toUpperCase() : '#';
+}
+
 export const VaultPage: React.FC = () => {
+  const navigate = useNavigate();
   const cards = useRoutineStore((s) => s.cards);
   const mistakes = useRoutineStore((s) => s.mistakes);
   const activeCourse = useRoutineStore((s) => s.profile.course);
+  const setCourse = useRoutineStore((s) => s.setCourse);
+  const setSelectedDate = useRoutineStore((s) => s.setSelectedDate);
   const recordMistakeRetry = useRoutineStore((s) => s.recordMistakeRetry);
   const addCustomArchiveCard = useRoutineStore((s) => s.addCustomArchiveCard);
   const updateCardMeta = useRoutineStore((s) => s.updateCardMeta);
@@ -35,12 +51,15 @@ export const VaultPage: React.FC = () => {
   const showToast = useRoutineStore((s) => s.showToast);
 
   const [tab, setTab] = useState<VaultTab>('expressions');
-  const [viewMode, setViewMode] = useState<ViewMode>('grouped');
+  const [viewMode, setViewMode] = useState<ViewMode>('topic');
   const [search, setSearch] = useState('');
+  const [courseFilter, setCourseFilter] = useState<'all' | Course>('all');
   const [topicFilter, setTopicFilter] = useState<string>('all');
+  const [alphaFilter, setAlphaFilter] = useState<string>('all');
   const [typeFilter, setTypeFilter] = useState<'all' | ArchiveItemType>('all');
   const [errorTagFilter, setErrorTagFilter] = useState<'all' | ErrorTag>('all');
   const [showAddForm, setShowAddForm] = useState(false);
+  const [editingCardId, setEditingCardId] = useState<string | null>(null);
 
   // Add custom expression form state
   const [newExpr, setNewExpr] = useState('');
@@ -57,32 +76,55 @@ export const VaultPage: React.FC = () => {
   );
   const [tagDrafts, setTagDrafts] = useState<Record<string, string>>({});
 
-  const topicCounts = useMemo(() => {
-    const map = new Map<string, number>();
-    for (const t of ARCHIVE_TOPICS) map.set(t, 0);
-    for (const c of cards) {
-      const topic = c.topic || '일상·루틴';
-      map.set(topic, (map.get(topic) ?? 0) + 1);
-    }
-    return map;
-  }, [cards]);
-
-  const filteredCards = useMemo(() => {
+  // Base list filtered by course + search + type (used to compute live topic & A-Z counts)
+  const baseCards = useMemo(() => {
     const q = search.trim().toLowerCase();
     return cards.filter((c) => {
-      const cardTopic = c.topic || '일상·루틴';
+      if (courseFilter !== 'all' && c.course !== courseFilter) return false;
       const cardType = c.itemType || 'expression';
-      if (topicFilter !== 'all' && cardTopic !== topicFilter) return false;
       if (typeFilter !== 'all' && cardType !== typeFilter) return false;
       if (!q) return true;
+      const cardTopic = c.topic || '일상·루틴';
       return (
         c.expr.toLowerCase().includes(q) ||
         c.meaningKo.toLowerCase().includes(q) ||
         cardTopic.toLowerCase().includes(q) ||
+        c.sourceDate.includes(q.replace(/[.-]/g, '')) ||
         c.tags.some((t) => t.toLowerCase().includes(q))
       );
     });
-  }, [cards, search, topicFilter, typeFilter]);
+  }, [cards, courseFilter, search, typeFilter]);
+
+  const topicCounts = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const t of ARCHIVE_TOPICS) map.set(t, 0);
+    for (const c of baseCards) {
+      const topic = c.topic || '일상·루틴';
+      map.set(topic, (map.get(topic) ?? 0) + 1);
+    }
+    return map;
+  }, [baseCards]);
+
+  const alphaCounts = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const c of baseCards) {
+      const letter = getAlphaBucket(c.expr);
+      map.set(letter, (map.get(letter) ?? 0) + 1);
+    }
+    return map;
+  }, [baseCards]);
+
+  const filteredCards = useMemo(() => {
+    return baseCards.filter((c) => {
+      if (viewMode === 'topic' && topicFilter !== 'all' && (c.topic || '일상·루틴') !== topicFilter) {
+        return false;
+      }
+      if (viewMode === 'alpha' && alphaFilter !== 'all' && getAlphaBucket(c.expr) !== alphaFilter) {
+        return false;
+      }
+      return true;
+    });
+  }, [alphaFilter, baseCards, topicFilter, viewMode]);
 
   const groupedByTopic = useMemo(() => {
     const groups = new Map<string, SrsCard[]>();
@@ -95,6 +137,29 @@ export const VaultPage: React.FC = () => {
     return Array.from(groups.entries());
   }, [filteredCards]);
 
+  const groupedByAlpha = useMemo(() => {
+    const sorted = [...filteredCards].sort((a, b) =>
+      a.expr.localeCompare(b.expr, 'en', { sensitivity: 'base' }),
+    );
+    const groups = new Map<string, SrsCard[]>();
+    for (const c of sorted) {
+      const letter = getAlphaBucket(c.expr);
+      const list = groups.get(letter) ?? [];
+      list.push(c);
+      groups.set(letter, list);
+    }
+    return Array.from(groups.entries()).sort(([a], [b]) => {
+      if (a === '#') return 1;
+      if (b === '#') return -1;
+      return a.localeCompare(b);
+    });
+  }, [filteredCards]);
+
+  const sortedRecentCards = useMemo(
+    () => [...filteredCards].sort((a, b) => b.createdAt - a.createdAt),
+    [filteredCards],
+  );
+
   const unresolvedMistakes = useMemo(
     () =>
       mistakes.filter((m) => {
@@ -105,8 +170,16 @@ export const VaultPage: React.FC = () => {
     [errorTagFilter, mistakes],
   );
 
+  const handleOpenSourceEpisode = async (card: SrsCard) => {
+    if (card.course !== activeCourse) {
+      await setCourse(card.course);
+    }
+    setSelectedDate(card.sourceDate);
+    navigate('/');
+  };
+
   const handleExportCsv = () => {
-    const header = ['주제', '유형', '표현', '뜻', '예문', '과정', '숙달도(Box)', '태그', '날짜'];
+    const header = ['주제', '유형', '표현', '뜻', '예문', '트랙', '학습일', '숙달도(Box)', '태그'];
     const rows = cards.map((c) => [
       csvEscape(c.topic || '일상·루틴'),
       csvEscape(ITEM_TYPE_LABELS[c.itemType || 'expression']),
@@ -114,9 +187,9 @@ export const VaultPage: React.FC = () => {
       csvEscape(c.meaningKo),
       csvEscape(c.example),
       c.course === 'ipteu' ? 'Speaking' : 'Listening',
+      formatStudyDate(c.sourceDate),
       String(c.box),
       csvEscape(c.tags.join(';')),
-      c.sourceDate,
     ]);
     const csv = '\uFEFF' + [header.join(','), ...rows.map((r) => r.join(','))].join('\n');
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
@@ -126,7 +199,7 @@ export const VaultPage: React.FC = () => {
     a.download = `english-daily-archive-${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
     URL.revokeObjectURL(url);
-    showToast('주제별 표현 아카이브를 CSV로 내보냈습니다.');
+    showToast('표현 아카이브를 CSV로 내보냈습니다.');
   };
 
   const handleAddCustom = async (e: React.FormEvent) => {
@@ -142,7 +215,7 @@ export const VaultPage: React.FC = () => {
       itemType: newType,
       topic: newTopic,
       course: newCourse,
-      tags: [ITEM_TYPE_LABELS[newType]],
+      tags: [],
     });
     setNewExpr('');
     setNewMeaning('');
@@ -177,128 +250,176 @@ export const VaultPage: React.FC = () => {
     setRetestFeedback(null);
   };
 
-  const renderCardItem = (card: SrsCard) => (
-    <Card key={card.id}>
-      <div className={styles.stack}>
-        <div className={styles.rowBetween}>
-          <div className={styles.rowWrap}>
-            <strong className="type-script-en">{card.expr}</strong>
-            <Badge tone="accent">{ITEM_TYPE_LABELS[card.itemType || 'expression']}</Badge>
-            <MasteryDots box={card.box} />
-          </div>
-          <div className={styles.rowWrap}>
-            <Button
-              variant="ghost"
-              onClick={() => audioEngine.speakSnippet(card.expr)}
-              aria-label={`${card.expr} 듣기`}
-            >
-              🔊
-            </Button>
-            <Button
-              variant="ghost"
-              onClick={() => void deleteCard(card.id)}
-              aria-label={`${card.expr} 삭제`}
-            >
-              삭제
-            </Button>
-          </div>
-        </div>
+  const renderCardItem = (card: SrsCard) => {
+    const isEditing = editingCardId === card.id;
+    const isListeningCard = card.course === 'gwiteu';
 
-        <div style={{ fontWeight: 600 }}>{card.meaningKo}</div>
-        <p className={styles.mutedText} style={{ fontSize: 13 }}>
-          {card.example}
-        </p>
-
-        {/* Inline Topic & Type Archiving Selectors + Custom Tags */}
-        <div className={styles.rowWrap}>
-          <select
-            className={styles.select}
-            style={{ minHeight: 36, fontSize: 12 }}
-            value={card.topic || '일상·루틴'}
-            aria-label={`${card.expr} 주제 변경`}
-            onChange={(e) => void updateCardMeta(card.id, { topic: e.target.value })}
-          >
-            {ARCHIVE_TOPICS.map((t) => (
-              <option key={t} value={t}>
-                📁 {t}
-              </option>
-            ))}
-          </select>
-
-          <select
-            className={styles.select}
-            style={{ minHeight: 36, fontSize: 12 }}
-            value={card.itemType || 'expression'}
-            aria-label={`${card.expr} 유형 변경`}
-            onChange={(e) =>
-              void updateCardMeta(card.id, { itemType: e.target.value as ArchiveItemType })
-            }
-          >
-            {(Object.keys(ITEM_TYPE_LABELS) as ArchiveItemType[]).map((tp) => (
-              <option key={tp} value={tp}>
-                {ITEM_TYPE_LABELS[tp]}
-              </option>
-            ))}
-          </select>
-
-          <Badge tone="neutral">{card.course === 'ipteu' ? 'Speaking' : 'Listening'}</Badge>
-
-          {card.tags.map((t) => (
-            <Badge key={t} tone="neutral">
-              #{t}
-              <button
-                type="button"
-                style={{ border: 'none', background: 'none', padding: '0 0 0 4px', color: 'inherit' }}
-                aria-label={`${t} 태그 제거`}
-                onClick={() =>
-                  void updateCardMeta(card.id, { tags: card.tags.filter((x) => x !== t) })
-                }
+    return (
+      <Card key={card.id}>
+        <div className={styles.stack} style={{ gap: 10 }}>
+          {/* Row 1: Expression + Mastery + Compact Actions */}
+          <div className={styles.rowBetween}>
+            <div className={styles.rowWrap}>
+              <strong className="type-script-en">{card.expr}</strong>
+              <MasteryDots box={card.box} />
+            </div>
+            <div className={styles.rowWrap} style={{ gap: 4 }}>
+              <Button
+                variant="ghost"
+                onClick={() => audioEngine.speakSnippet(card.expr)}
+                aria-label={`${card.expr} 듣기`}
               >
-                ×
-              </button>
-            </Badge>
-          ))}
+                🔊
+              </Button>
+              <Button
+                variant={isEditing ? 'secondary' : 'ghost'}
+                onClick={() => setEditingCardId(isEditing ? null : card.id)}
+                aria-expanded={isEditing}
+              >
+                {isEditing ? '완료' : '편집'}
+              </Button>
+              <Button
+                variant="ghost"
+                onClick={() => void deleteCard(card.id)}
+                aria-label={`${card.expr} 삭제`}
+              >
+                삭제
+              </Button>
+            </div>
+          </div>
 
-          {card.tags.length < 10 && (
-            <form
-              style={{ display: 'inline-flex', gap: 6 }}
-              onSubmit={(e) => {
-                e.preventDefault();
-                const val = (tagDrafts[card.id] ?? '').trim();
-                if (!val) return;
-                void updateCardMeta(card.id, { tags: [...card.tags, val] });
-                setTagDrafts((prev) => ({ ...prev, [card.id]: '' }));
+          {/* Row 2: Meaning + Example */}
+          <div>
+            <div style={{ fontWeight: 600, fontSize: 15 }}>{card.meaningKo}</div>
+            {card.example && card.example !== card.expr && (
+              <p className={styles.mutedText} style={{ fontSize: 13, marginTop: 3 }}>
+                {card.example}
+              </p>
+            )}
+          </div>
+
+          {/* Row 3: Concise Info Tag Strip (Listening/Speaking · Study Date · Topic · Type · Custom Tags) */}
+          <div className={styles.rowWrap} style={{ gap: 6 }}>
+            <Badge tone={isListeningCard ? 'success' : 'accent'}>
+              {isListeningCard ? 'Listening' : 'Speaking'}
+            </Badge>
+            <button
+              type="button"
+              className={styles.dateTagBtn}
+              title="이 회차 학습 화면으로 이동"
+              onClick={() => void handleOpenSourceEpisode(card)}
+            >
+              {formatStudyDate(card.sourceDate)}
+            </button>
+            <Badge tone="neutral">{card.topic || '일상·루틴'}</Badge>
+            <Badge tone="neutral">{ITEM_TYPE_LABELS[card.itemType || 'expression']}</Badge>
+            {card.tags.map((t) => (
+              <Badge key={t} tone="neutral">
+                #{t}
+                {isEditing && (
+                  <button
+                    type="button"
+                    style={{
+                      border: 'none',
+                      background: 'none',
+                      padding: '0 0 0 4px',
+                      color: 'inherit',
+                    }}
+                    aria-label={`${t} 태그 제거`}
+                    onClick={() =>
+                      void updateCardMeta(card.id, { tags: card.tags.filter((x) => x !== t) })
+                    }
+                  >
+                    ×
+                  </button>
+                )}
+              </Badge>
+            ))}
+          </div>
+
+          {/* Optional Compact Inline Metadata Editor (Opens only when '편집' is tapped) */}
+          {isEditing && (
+            <div
+              className={styles.rowWrap}
+              style={{
+                paddingTop: 10,
+                borderTop: '1px solid var(--line)',
               }}
             >
-              <input
-                type="text"
-                className={styles.input}
-                style={{ width: 112, minHeight: 36, padding: '4px 10px', fontSize: 12 }}
-                value={tagDrafts[card.id] ?? ''}
-                onChange={(e) => setTagDrafts((prev) => ({ ...prev, [card.id]: e.target.value }))}
-                placeholder="+ 태그"
-                aria-label={`${card.expr} 태그 추가`}
-              />
-            </form>
+              <select
+                className={styles.select}
+                style={{ minHeight: 38, fontSize: 12 }}
+                value={card.topic || '일상·루틴'}
+                aria-label={`${card.expr} 주제 변경`}
+                onChange={(e) => void updateCardMeta(card.id, { topic: e.target.value })}
+              >
+                {ARCHIVE_TOPICS.map((t) => (
+                  <option key={t} value={t}>
+                    주제: {t}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                className={styles.select}
+                style={{ minHeight: 38, fontSize: 12 }}
+                value={card.itemType || 'expression'}
+                aria-label={`${card.expr} 유형 변경`}
+                onChange={(e) =>
+                  void updateCardMeta(card.id, { itemType: e.target.value as ArchiveItemType })
+                }
+              >
+                {(Object.keys(ITEM_TYPE_LABELS) as ArchiveItemType[]).map((tp) => (
+                  <option key={tp} value={tp}>
+                    유형: {ITEM_TYPE_LABELS[tp]}
+                  </option>
+                ))}
+              </select>
+
+              {card.tags.length < 10 && (
+                <form
+                  style={{ display: 'inline-flex', gap: 6 }}
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const val = (tagDrafts[card.id] ?? '').trim();
+                    if (!val) return;
+                    void updateCardMeta(card.id, { tags: [...card.tags, val] });
+                    setTagDrafts((prev) => ({ ...prev, [card.id]: '' }));
+                  }}
+                >
+                  <input
+                    type="text"
+                    className={styles.input}
+                    style={{ width: 120, minHeight: 38, padding: '4px 10px', fontSize: 12 }}
+                    value={tagDrafts[card.id] ?? ''}
+                    onChange={(e) =>
+                      setTagDrafts((prev) => ({ ...prev, [card.id]: e.target.value }))
+                    }
+                    placeholder="+ 태그 입력"
+                    aria-label={`${card.expr} 태그 추가`}
+                  />
+                </form>
+              )}
+            </div>
           )}
         </div>
-      </div>
-    </Card>
-  );
+      </Card>
+    );
+  };
 
   return (
     <div className={styles.stack}>
       <div className={styles.rowBetween}>
         <div>
-          <span className="type-caption">복습 · 관리</span>
-          <h1 className="type-display">주제별 표현 아카이브 &amp; 오답노트</h1>
+          <span className="type-caption">아카이브 · 복습</span>
+          <h1 className="type-display">표현함 &amp; 오답노트</h1>
         </div>
         <div className={styles.rowWrap}>
           <Button
             variant={tab === 'expressions' ? 'primary' : 'secondary'}
             onClick={() => setTab('expressions')}
           >
-            표현 아카이브 ({cards.length})
+            표현함 ({cards.length})
           </Button>
           <Button
             variant={tab === 'mistakes' ? 'primary' : 'secondary'}
@@ -309,50 +430,25 @@ export const VaultPage: React.FC = () => {
         </div>
       </div>
 
-      {/* Tab 1: Topic & Type Expression Archive */}
+      {/* Tab 1: Clean Expression Archive (Topic / A-Z / List) */}
       {tab === 'expressions' && (
         <div className={styles.stack}>
-          {/* Topic Folder Strip */}
-          <div className={styles.topicFolderGrid} role="tablist" aria-label="주제별 아카이브 필터">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={topicFilter === 'all'}
-              className={`${styles.topicChip} ${topicFilter === 'all' ? styles.topicChipActive : ''}`}
-              onClick={() => setTopicFilter('all')}
-            >
-              전체 주제 ({cards.length})
-            </button>
-            {ARCHIVE_TOPICS.map((topic) => (
-              <button
-                key={topic}
-                type="button"
-                role="tab"
-                aria-selected={topicFilter === topic}
-                className={`${styles.topicChip} ${topicFilter === topic ? styles.topicChipActive : ''}`}
-                onClick={() => setTopicFilter(topic)}
-              >
-                {topic} ({topicCounts.get(topic) ?? 0})
-              </button>
-            ))}
-          </div>
-
-          {/* Search, Type Filter, View Mode & Add Custom */}
+          {/* Compact Search + View Mode + Track Filter Bar */}
           <Card>
-            <div className={styles.stack}>
+            <div className={styles.stack} style={{ gap: 12 }}>
               <div className={styles.rowBetween}>
                 <input
                   type="search"
                   className={styles.input}
-                  style={{ maxWidth: 300 }}
+                  style={{ maxWidth: 280 }}
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  placeholder="단어·숙어·표현·주제 검색..."
-                  aria-label="표현 아카이브 검색"
+                  placeholder="표현·뜻·주제·날짜(202405) 검색..."
+                  aria-label="표현함 검색"
                 />
                 <div className={styles.rowWrap}>
                   <Button variant="primary" onClick={() => setShowAddForm((v) => !v)}>
-                    {showAddForm ? '닫기' : '+ 직접 아카이빙'}
+                    {showAddForm ? '닫기' : '+ 직접 추가'}
                   </Button>
                   <Button variant="secondary" onClick={handleExportCsv}>
                     CSV
@@ -361,32 +457,116 @@ export const VaultPage: React.FC = () => {
               </div>
 
               <div className={styles.rowBetween}>
-                <div className={styles.rowWrap}>
-                  {(['all', 'word', 'idiom', 'expression', 'pattern'] as const).map((tp) => (
+                {/* View Mode Switcher: 주제별 | A–Z | 리스트 */}
+                <div className={styles.rowWrap} role="tablist" aria-label="보기 방식">
+                  {(
+                    [
+                      ['topic', '주제별'],
+                      ['alpha', 'A–Z'],
+                      ['list', '최근순'],
+                    ] as Array<[ViewMode, string]>
+                  ).map(([mode, label]) => (
                     <Button
-                      key={tp}
-                      variant={typeFilter === tp ? 'primary' : 'secondary'}
-                      onClick={() => setTypeFilter(tp)}
+                      key={mode}
+                      variant={viewMode === mode ? 'primary' : 'secondary'}
+                      onClick={() => setViewMode(mode)}
                     >
-                      {tp === 'all' ? '전체 유형' : ITEM_TYPE_LABELS[tp]}
+                      {label}
                     </Button>
                   ))}
                 </div>
+
+                {/* Track & Type Compact Filter */}
                 <div className={styles.rowWrap}>
-                  <Button
-                    variant={viewMode === 'grouped' ? 'primary' : 'ghost'}
-                    onClick={() => setViewMode('grouped')}
+                  <select
+                    className={styles.select}
+                    style={{ minHeight: 40, fontSize: 13 }}
+                    value={courseFilter}
+                    aria-label="학습 트랙 필터"
+                    onChange={(e) => setCourseFilter(e.target.value as 'all' | Course)}
                   >
-                    주제별 묶기
-                  </Button>
-                  <Button
-                    variant={viewMode === 'list' ? 'primary' : 'ghost'}
-                    onClick={() => setViewMode('list')}
+                    <option value="all">전체 트랙</option>
+                    <option value="gwiteu">Listening</option>
+                    <option value="ipteu">Speaking</option>
+                  </select>
+                  <select
+                    className={styles.select}
+                    style={{ minHeight: 40, fontSize: 13 }}
+                    value={typeFilter}
+                    aria-label="표현 유형 필터"
+                    onChange={(e) => setTypeFilter(e.target.value as 'all' | ArchiveItemType)}
                   >
-                    리스트
-                  </Button>
+                    <option value="all">전체 유형</option>
+                    {(Object.keys(ITEM_TYPE_LABELS) as ArchiveItemType[]).map((tp) => (
+                      <option key={tp} value={tp}>
+                        {ITEM_TYPE_LABELS[tp]}
+                      </option>
+                    ))}
+                  </select>
                 </div>
               </div>
+
+              {/* Contextual Sub-Filter: Topic Strip OR A-Z Strip */}
+              {viewMode === 'topic' && (
+                <div className={styles.topicFolderGrid} role="tablist" aria-label="주제별 필터">
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={topicFilter === 'all'}
+                    className={`${styles.topicChip} ${topicFilter === 'all' ? styles.topicChipActive : ''}`}
+                    onClick={() => setTopicFilter('all')}
+                  >
+                    전체 ({baseCards.length})
+                  </button>
+                  {ARCHIVE_TOPICS.map((topic) => (
+                    <button
+                      key={topic}
+                      type="button"
+                      role="tab"
+                      aria-selected={topicFilter === topic}
+                      className={`${styles.topicChip} ${topicFilter === topic ? styles.topicChipActive : ''}`}
+                      onClick={() => setTopicFilter(topic)}
+                    >
+                      {topic} ({topicCounts.get(topic) ?? 0})
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              {viewMode === 'alpha' && (
+                <div className={styles.alphaStrip} role="tablist" aria-label="알파벳별 필터">
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={alphaFilter === 'all'}
+                    className={`${styles.alphaBtn} ${alphaFilter === 'all' ? styles.alphaBtnActive : ''}`}
+                    onClick={() => setAlphaFilter('all')}
+                  >
+                    전체
+                  </button>
+                  {[...ALPHABET, '#'].map((letter) => {
+                    const count = alphaCounts.get(letter) ?? 0;
+                    const isEmpty = count === 0;
+                    const isActive = alphaFilter === letter;
+                    return (
+                      <button
+                        key={letter}
+                        type="button"
+                        role="tab"
+                        disabled={isEmpty}
+                        aria-selected={isActive}
+                        title={`${letter}: ${count}개`}
+                        className={`${styles.alphaBtn} ${isEmpty ? styles.alphaBtnEmpty : ''} ${
+                          isActive ? styles.alphaBtnActive : ''
+                        }`}
+                        onClick={() => !isEmpty && setAlphaFilter(letter)}
+                      >
+                        {letter}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           </Card>
 
@@ -424,7 +604,7 @@ export const VaultPage: React.FC = () => {
                     className={styles.select}
                     value={newCourse}
                     onChange={(e) => setNewCourse(e.target.value as Course)}
-                    aria-label="과정 선택"
+                    aria-label="트랙 선택"
                   >
                     <option value="gwiteu">Listening</option>
                     <option value="ipteu">Speaking</option>
@@ -455,30 +635,40 @@ export const VaultPage: React.FC = () => {
                 />
                 <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
                   <Button type="submit" variant="primary">
-                    아카이브에 저장 (SRS 자동 반영)
+                    표현함에 저장
                   </Button>
                 </div>
               </form>
             </Card>
           )}
 
+          {/* Render Cards by Selected Mode */}
           {filteredCards.length === 0 ? (
             <EmptyState
               icon="📁"
               title="해당 조건의 표현이 없습니다"
-              description="스크립트나 노트에서 표현을 저장하거나 위 '+ 직접 아카이빙' 버튼으로 주제별 어휘장을 채워 보세요."
+              description="학습 화면에서 표현을 저장하거나 '+ 직접 추가' 버튼으로 나만의 표현함을 채워 보세요."
             />
-          ) : viewMode === 'grouped' ? (
+          ) : viewMode === 'topic' ? (
             groupedByTopic.map(([topic, list]) => (
               <div key={topic} className={styles.stack}>
                 <div className={styles.sectionDivider}>
-                  📁 {topic} · {list.length}개
+                  {topic} · {list.length}개
+                </div>
+                {list.map(renderCardItem)}
+              </div>
+            ))
+          ) : viewMode === 'alpha' ? (
+            groupedByAlpha.map(([letter, list]) => (
+              <div key={letter} className={styles.stack}>
+                <div className={styles.sectionDivider}>
+                  {letter} · {list.length}개
                 </div>
                 {list.map(renderCardItem)}
               </div>
             ))
           ) : (
-            filteredCards.map(renderCardItem)
+            sortedRecentCards.map(renderCardItem)
           )}
         </div>
       )}
@@ -576,7 +766,7 @@ export const VaultPage: React.FC = () => {
                     <div className={styles.rowWrap}>
                       <Badge tone="danger">{m.type}</Badge>
                       <Badge tone="warn">{ERROR_TAG_LABELS_KO[m.errorTag]}</Badge>
-                      <Badge tone="neutral">{m.sourceDate}</Badge>
+                      <Badge tone="neutral">{formatStudyDate(m.sourceDate)}</Badge>
                     </div>
                     <Badge tone="accent">연속 정답 {m.consecutiveCorrect}/2</Badge>
                   </div>

@@ -252,17 +252,17 @@ export const useRoutineStore = create<RoutineState>((set, get) => ({
       });
     }
 
-    // Authenticate (anonymous if needed) and load 2025-2026 contents + user data from Firestore
+    // Authenticate (anonymous if needed) and load 2024-2026 contents + user data from Firestore
     // Smart 24h versioned IndexedDB cache protects Spark daily read quota even as 2020-2026 grows
     const SYNC_VER_KEY = 'english_daily_contents_sync_ver';
     const SYNC_AT_KEY = 'english_daily_contents_sync_at';
-    const CURRENT_SYNC_VER = 'v2_2025_2026_780';
+    const CURRENT_SYNC_VER = 'v3_2024_2026_1304';
     const lastVer = typeof localStorage !== 'undefined' ? localStorage.getItem(SYNC_VER_KEY) : null;
     const lastSyncAt = Number(
       typeof localStorage !== 'undefined' ? localStorage.getItem(SYNC_AT_KEY) || '0' : '0',
     );
     const shouldFetchContents =
-      contents.length < 700 ||
+      contents.length < 1200 ||
       lastVer !== CURRENT_SYNC_VER ||
       Date.now() - lastSyncAt > 24 * 60 * 60 * 1000;
 

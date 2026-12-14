@@ -77,8 +77,16 @@ function stripFootnoteDigits(text: string): string {
 function splitSentences(text: string): string[] {
   const clean = text.replace(/\s+/g, ' ').trim();
   if (!clean) return [];
-  const raw = clean.match(/[^.!?]+[.!?]+(?:\s|$)|[^.!?]+$/g) ?? [clean];
-  return raw.map((s) => s.trim()).filter((s) => s.length > 2);
+  const safe = clean
+    .replace(
+      /\b(U\.S\.A?|U\.K|Mr|Mrs|Ms|Dr|Prof|St|Jr|Sr|vs|etc|e\.g|i\.e|No|a\.m|p\.m)\./gi,
+      (m) => m.replace(/\./g, '__DOT__'),
+    )
+    .replace(/(\d)\.(\d)/g, '$1__DOT__$2');
+  return safe
+    .split(/(?<=[.!?]["”’']?)\s+(?=[A-Z가-힣0-9“"‘'(])/)
+    .map((s) => s.replace(/__DOT__/g, '.').trim())
+    .filter((s) => s.length > 2);
 }
 
 function splitSpeakingChunks(sentence: string): string[] {
@@ -153,7 +161,7 @@ function parsePhraseLines(lines: string[]): Array<{ expr: string; meaningKo: str
   let pendingEn = '';
 
   for (const raw of lines) {
-    const line = raw.replace(/^(?:[●•▪·]\uFE0E?)\s*/, '').trim();
+    const line = raw.replace(/^(?:[●•▪·▶►]\uFE0E?)\s*/, '').trim();
     if (!line || /^\d{1,2}$/.test(line) || /^(KEY|PHRASES?|EXPRESSIONS?)$/i.test(line)) continue;
 
     const inlineMatch = line.match(/^([A-Za-z0-9’'’\-\s,~()/]+?)\s+([가-힣~(].*)$/);
@@ -272,7 +280,7 @@ function parseLcPartPage(pageText: string): {
   let startIdx = 0;
   for (let i = 0; i < bodyLines.length; i++) {
     const cur = bodyLines[i]!;
-    if (/^PART\s*0?[1-3]$/i.test(cur)) {
+    if (/^PART\s*0?[1-3]$/i.test(cur) || /^0[1-3]$/.test(cur)) {
       startIdx = i + 1;
       break;
     }
@@ -307,10 +315,35 @@ function parseLcPartPage(pageText: string): {
   };
 }
 
+function parseClassic2024Answers(page4: string): {
+  checkup: boolean[];
+  compAnswers: number[];
+} {
+  const checkup: boolean[] = [];
+  const compAnswers: number[] = [];
+
+  const ansIdx = page4.search(/\bANSWERS\b/i);
+  if (ansIdx < 0) return { checkup, compAnswers };
+  const tail = page4.slice(ansIdx);
+
+  const chkBlock = tail.match(/LISTENING\s*CHECK-?UP([\s\S]*?)(?:COMPREHENSION|FILL\s*IN|$)/i)?.[1] ?? '';
+  for (const m of chkBlock.matchAll(/[1-3]\.?\s*([TF])\b/gi)) {
+    checkup.push(m[1]!.toUpperCase() === 'T');
+  }
+
+  const compBlock = tail.match(/COMPREHENSION\s*QUESTIONS([\s\S]*?)(?:FILL\s*IN|$)/i)?.[1] ?? '';
+  for (const m of compBlock.matchAll(/[1-3]\.?\s*([A-D])\b/gi)) {
+    compAnswers.push(m[1]!.toUpperCase().charCodeAt(0) - 65);
+  }
+
+  return { checkup, compAnswers };
+}
+
 function parseLcPage5Questions(
   page5: string,
   partsEn: [string, string, string],
   contentId: string,
+  groundTruthAnswers?: number[],
 ): QuizItem[] {
   const lines = page5
     .split(/\r?\n/)
@@ -323,7 +356,7 @@ function parseLcPage5Questions(
         ),
     );
 
-  const blocks: string[][] = [];
+  let blocks: string[][] = [];
   let current: string[] = [];
 
   for (const line of lines) {
@@ -342,6 +375,26 @@ function parseLcPage5Questions(
   }
   if (current.length > 0) blocks.push(current);
 
+  // Handle classic 2024 Q-blocks where 1/2/3 were stacked at the top and options use A./B./C./D.
+  if (blocks.length === 1 && blocks[0]!.filter((l) => /^A\.\s+/.test(l)).length >= 2) {
+    const flat = blocks[0]!;
+    const splitBlocks: string[][] = [];
+    let cur: string[] = [];
+    let seenD = false;
+    for (const l of flat) {
+      if (seenD && !/^[A-D]\.\s+/.test(l) && /^[A-Z]/.test(l)) {
+        splitBlocks.push(cur);
+        cur = [l];
+        seenD = false;
+        continue;
+      }
+      cur.push(l);
+      if (/^D\.\s+/.test(l)) seenD = true;
+    }
+    if (cur.length > 0) splitBlocks.push(cur);
+    if (splitBlocks.length > 1) blocks = splitBlocks;
+  }
+
   const items: QuizItem[] = [];
   const fullPassage = partsEn.join(' ');
 
@@ -351,38 +404,55 @@ function parseLcPage5Questions(
     if (qEndIdx < 0) continue;
 
     const prompt = blk.slice(0, qEndIdx + 1).join(' ').trim();
-    const optLines = blk
-      .slice(qEndIdx + 1)
-      .map((l) => l.replace(/^[a-d]\)\s*|^[ⓐ-ⓓ]\s*/i, '').trim())
-      .filter(Boolean);
+    const rawOptLines = blk.slice(qEndIdx + 1).filter(Boolean);
 
+    // If options are explicitly prefixed with A./B./C./D. or a)/b)/c)/d), merge wrapped continuations accurately
+    const hasLetterPrefixes = rawOptLines.filter((l) => /^[a-d][.)]\s+/i.test(l)).length === 4;
     const options: string[] = [];
-    if (optLines.length === 4) {
-      options.push(...optLines);
-    } else if (optLines.length > 4) {
-      for (const ol of optLines) {
-        if (options.length < 4 && (options.length === 0 || ol.length >= 18)) {
-          options.push(ol);
+    if (hasLetterPrefixes) {
+      for (const ol of rawOptLines) {
+        if (/^[a-d][.)]\s+/i.test(ol)) {
+          options.push(ol.replace(/^[a-d][.)]\s+/i, '').trim());
         } else if (options.length > 0) {
-          options[options.length - 1] = `${options[options.length - 1]} ${ol}`;
+          options[options.length - 1] = `${options[options.length - 1]} ${ol.trim()}`;
+        }
+      }
+    } else {
+      const optLines = rawOptLines
+        .map((l) => l.replace(/^[a-d][.)]\s*|^[ⓐ-ⓓ]\s*/i, '').trim())
+        .filter(Boolean);
+      if (optLines.length === 4) {
+        options.push(...optLines);
+      } else if (optLines.length > 4) {
+        for (const ol of optLines) {
+          if (options.length < 4 && (options.length === 0 || ol.length >= 18)) {
+            options.push(ol);
+          } else if (options.length > 0) {
+            options[options.length - 1] = `${options[options.length - 1]} ${ol}`;
+          }
         }
       }
     }
 
     if (options.length !== 4) continue;
 
-    const primaryPart = partsEn[bIdx] ?? fullPassage;
     let bestIdx = 0;
-    let bestScore = -Infinity;
-    options.forEach((opt, idx) => {
-      const sc =
-        scoreOptionAgainstPassage(opt, primaryPart, prompt) * 3 +
-        scoreOptionAgainstPassage(opt, fullPassage, prompt);
-      if (sc > bestScore) {
-        bestScore = sc;
-        bestIdx = idx;
-      }
-    });
+    const gt = groundTruthAnswers?.[bIdx];
+    if (gt !== undefined && gt >= 0 && gt < 4) {
+      bestIdx = gt;
+    } else {
+      const primaryPart = partsEn[bIdx] ?? fullPassage;
+      let bestScore = -Infinity;
+      options.forEach((opt, idx) => {
+        const sc =
+          scoreOptionAgainstPassage(opt, primaryPart, prompt) * 3 +
+          scoreOptionAgainstPassage(opt, fullPassage, prompt);
+        if (sc > bestScore) {
+          bestScore = sc;
+          bestIdx = idx;
+        }
+      });
+    }
 
     const answer = options[bestIdx]!;
     items.push({
@@ -404,10 +474,14 @@ function buildListeningFromPdf(raw: RawPdfEntry, dayNo: number): DailyContent {
   const date = `${match[1]}${match[2]}`;
   const id = `gwiteu_${date}`;
 
+  const isClassic2024 =
+    raw.pageCount <= 4 && /FILL IN THE BLANKS|ANSWERS/i.test(raw.pages[3] ?? '');
+
   const p1 = parseLcPage1(raw.pages[0] ?? '');
   const part1 = parseLcPartPage(raw.pages[1] ?? '');
-  const part2 = parseLcPartPage(raw.pages[2] ?? '');
-  const part3 = parseLcPartPage(raw.pages[3] ?? '');
+  const part2 = isClassic2024 ? { enFull: '', koFull: '', phrases: [] } : parseLcPartPage(raw.pages[2] ?? '');
+  const part3 = isClassic2024 ? { enFull: '', koFull: '', phrases: [] } : parseLcPartPage(raw.pages[3] ?? '');
+  const classicAnswers = isClassic2024 ? parseClassic2024Answers(raw.pages[3] ?? '') : null;
 
   const phraseMap = new Map<string, { expr: string; meaningKo: string; partHint: string }>();
   const addPhrases = (list: Array<{ expr: string; meaningKo: string }>, partHint: string) => {
@@ -490,7 +564,7 @@ function buildListeningFromPdf(raw: RawPdfEntry, dayNo: number): DailyContent {
         speaker: part.label,
         section: part.section,
         en,
-        ko: ko || part.ko,
+        ko: ko || part.ko || p1.titleKo || '(원문 청취)',
         startMs: cursorMs,
         endMs: cursorMs + dur,
         highlights,
@@ -501,6 +575,10 @@ function buildListeningFromPdf(raw: RawPdfEntry, dayNo: number): DailyContent {
   }
 
   const listeningCheckup: ListeningCheckupItem[] = p1.checkupStatements.map((stmt, idx) => {
+    const gt = classicAnswers?.checkup[idx];
+    if (gt !== undefined) {
+      return { idx: idx + 1, statement: stmt, answer: gt };
+    }
     const s = scoreOptionAgainstPassage(stmt, fullPassage, '');
     const neg = /\bsmall private\b|\blimited\b|\bdiscouraged\b|\bfewer hours\b|\bdecided to raise\b|\brefused\b|\bno longer\b/i.test(
       stmt,
@@ -509,9 +587,10 @@ function buildListeningFromPdf(raw: RawPdfEntry, dayNo: number): DailyContent {
   });
 
   const compQuizzes = parseLcPage5Questions(
-    raw.pages[4] ?? '',
+    isClassic2024 ? (raw.pages[2] ?? '') : (raw.pages[4] ?? ''),
     [part1.enFull, part2.enFull, part3.enFull],
     id,
+    classicAnswers?.compAnswers,
   );
   const extraQuizzes: QuizItem[] = [];
 
@@ -646,19 +725,20 @@ function parseSpkPage1(page1: string): {
     .map((l) => l.trim())
     .filter(Boolean);
 
-  // Find BRAINSTORMING block (often vertical single/double uppercase letters)
+  // Find BRAINSTORMING block (header, vertical letters, or first bulleted phrase line)
   const brainIdx = lines.findIndex(
     (l, idx) =>
-      /BRAINSTORMING/i.test(l) ||
+      /BRAIN\s*STORMING/i.test(l) ||
       (l === 'B' && lines[idx + 1] === 'B') ||
-      (l === 'B' && lines[idx + 1] === 'R'),
+      (l === 'B' && lines[idx + 1] === 'R') ||
+      /^[•▶►]\s*[A-Za-z]/.test(l),
   );
 
   const topSlice = (brainIdx > 0 ? lines.slice(0, brainIdx) : lines.slice(0, 8)).filter((l) => {
-    if (/upgrade your speaking skills/i.test(l)) return false;
+    if (/upgrade\s*y\s*o\s*u\s*r\s*s\s*p\s*e\s*a\s*k\s*i\s*n\s*g/i.test(l)) return false;
     if (/^(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)$/i.test(l)) return false;
     if (/^\d{2}$/.test(l)) return false;
-    if (/^『.*』$/.test(l)) return false;
+    if (/^[『「].*[』」]$/.test(l)) return false;
     return true;
   });
 
@@ -674,7 +754,7 @@ function parseSpkPage1(page1: string): {
 
   const brainstormLines = (brainIdx >= 0 ? lines.slice(brainIdx) : []).filter((l) => {
     if (/^[A-Z]{1,2}$/.test(l)) return false;
-    if (/^BRAINSTORMING$/i.test(l)) return false;
+    if (/^BRAIN\s*STORMING$/i.test(l)) return false;
     return true;
   });
 
@@ -913,6 +993,10 @@ function buildSpeakingFromPdf(raw: RawPdfEntry, dayNo: number): DailyContent {
     }
   };
   addPhrases(p3.keyExpressions, 'Speech');
+  addPhrases(
+    patterns.map((pt) => ({ expr: pt.frame, meaningKo: pt.slots[0] ?? '핵심 패턴' })),
+    'Pattern',
+  );
   addPhrases(p5.dialogueExpressions, 'Dialogue');
   addPhrases(p1.brainstormPhrases, 'Brainstorming');
 

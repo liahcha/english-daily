@@ -793,6 +793,56 @@
   background-color: var(--accent-soft);
 }
 
+.alphaStrip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.alphaBtn {
+  min-width: 34px;
+  min-height: 36px;
+  padding: 0 8px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background-color: var(--surface);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: var(--weight-label);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.alphaBtnActive {
+  border-color: var(--accent);
+  background-color: var(--accent);
+  color: var(--accent-ink);
+}
+
+.alphaBtnEmpty {
+  opacity: 0.32;
+  cursor: not-allowed;
+}
+
+.dateTagBtn {
+  border: 1px solid var(--line);
+  background-color: var(--surface-2);
+  color: var(--muted);
+  border-radius: 999px;
+  padding: 2px 9px;
+  font-size: 11px;
+  font-weight: var(--weight-label);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.dateTagBtn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
 @media print {
   body {
     background-color: var(--surface);

@@ -29,12 +29,14 @@ async function resolveServiceAccountJson(): Promise<string | null> {
 }
 
 async function main(): Promise<void> {
-  const contents = await loadParsedH1Contents();
+  const yearArg = process.argv.find((a) => a.startsWith('--year='))?.split('=')[1];
+  const allContents = await loadParsedH1Contents();
+  const contents = yearArg ? allContents.filter((c) => c.date.startsWith(yearArg)) : allContents;
   const saJson = await resolveServiceAccountJson();
 
   if (!saJson) {
     console.log(
-      `[Dry-Run] Validated ${contents.length} 2026 Jan-Jun episodes. Place .firebase-sa.json in repo root or set FIREBASE_SERVICE_ACCOUNT_JSON to upload.`,
+      `[Dry-Run] Validated ${contents.length} episodes${yearArg ? ` (year=${yearArg})` : ''}. Place .firebase-sa.json in repo root or set FIREBASE_SERVICE_ACCOUNT_JSON to upload.`,
     );
     return;
   }
@@ -52,7 +54,7 @@ async function main(): Promise<void> {
   }
 
   console.log(
-    `✓ Successfully seeded ${uploaded} episodes (2026.01~06 gwiteu + ipteu) into Firestore project "${projectId}".`,
+    `✓ Successfully seeded ${uploaded} episodes${yearArg ? ` (year=${yearArg})` : ''} into Firestore project "${projectId}".`,
   );
 }
 
