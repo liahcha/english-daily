@@ -4,6 +4,8 @@ coverage/
 .env
 .env.local
 .env.*.local
+.firebase-sa.json
+*firebase-adminsdk*.json
 .DS_Store
 *.tsbuildinfo
 playwright-report/
