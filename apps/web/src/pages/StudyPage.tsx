@@ -31,8 +31,80 @@ import styles from './Pages.module.css';
 
 export type StudyStep = 'script' | 'note' | 'quiz';
 
-type ListenView = 'blind' | 'en' | 'both';
-type SpeakView = 'full' | 'chunks' | 'ko-only' | 'shadow';
+type ListenView = 'blind' | 'en' | 'mask-key' | 'both';
+type SpeakView = 'full' | 'mask-key' | 'chunks' | 'ko-only' | 'shadow';
+
+interface MaskRange {
+  s: number;
+  e: number;
+}
+
+const STOPWORDS = new Set([
+  'about', 'after', 'again', 'against', 'almost', 'always', 'another', 'around', 'because',
+  'before', 'between', 'cannot', 'could', 'during', 'enough', 'every', 'everyone', 'first',
+  'found', 'great', 'having', 'however', 'inside', 'instead', 'little', 'making', 'maybe',
+  'might', 'never', 'nothing', 'often', 'other', 'people', 'really', 'should', 'since',
+  'something', 'sometimes', 'still', 'their', 'there', 'these', 'thing', 'things', 'think',
+  'those', 'though', 'through', 'today', 'together', 'under', 'until', 'usually', 'where',
+  'which', 'while', 'without', 'would', 'years', 'yourself',
+]);
+
+function findKeyMaskRanges(line: ScriptLine, keyExpressions: string[]): MaskRange[] {
+  const raw: MaskRange[] = [];
+
+  for (const h of line.highlights) {
+    if (h.e > h.s && h.s >= 0 && h.e <= line.en.length) {
+      raw.push({ s: h.s, e: h.e });
+    }
+  }
+
+  const lowerEn = line.en.toLowerCase();
+  for (const rawExpr of keyExpressions) {
+    const cleaned = rawExpr
+      .replace(/\([^)]*\)/g, '')
+      .replace(/[~…]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .toLowerCase();
+    if (cleaned.length < 3) continue;
+
+    let idx = lowerEn.indexOf(cleaned);
+    while (idx !== -1) {
+      const before = idx > 0 ? lowerEn[idx - 1] ?? ' ' : ' ';
+      const after = idx + cleaned.length < lowerEn.length ? lowerEn[idx + cleaned.length] ?? ' ' : ' ';
+      if (!/[a-z]/.test(before) && !/[a-z]/.test(after)) {
+        raw.push({ s: idx, e: idx + cleaned.length });
+      }
+      idx = lowerEn.indexOf(cleaned, idx + cleaned.length);
+    }
+  }
+
+  // Fallback: mask the single most informative content word (>= 6 letters) if no key expression appears on this line
+  if (raw.length === 0) {
+    const matches = Array.from(line.en.matchAll(/[A-Za-z][A-Za-z'-]{5,}/g));
+    const candidates = matches
+      .filter((m) => !STOPWORDS.has(m[0].toLowerCase()))
+      .sort((a, b) => b[0].length - a[0].length);
+    const pick = candidates[0];
+    if (pick && pick.index !== undefined) {
+      raw.push({ s: pick.index, e: pick.index + pick[0].length });
+    }
+  }
+
+  if (raw.length <= 1) return raw;
+  raw.sort((a, b) => a.s - b.s || b.e - a.e);
+  const merged: MaskRange[] = [raw[0]!];
+  for (let i = 1; i < raw.length; i++) {
+    const cur = raw[i]!;
+    const prev = merged[merged.length - 1]!;
+    if (cur.s <= prev.e + 1) {
+      prev.e = Math.max(prev.e, cur.e);
+    } else {
+      merged.push({ ...cur });
+    }
+  }
+  return merged;
+}
 
 export const StudyPage: React.FC<{ initialStep?: StudyStep }> = ({ initialStep = 'script' }) => {
   const navigate = useNavigate();
@@ -50,6 +122,8 @@ export const StudyPage: React.FC<{ initialStep?: StudyStep }> = ({ initialStep =
   const [listenView, setListenView] = useState<ListenView>('both');
   const [speakView, setSpeakView] = useState<SpeakView>('full');
   const [revealed, setRevealed] = useState<Record<number, boolean>>({});
+  const [revealedMasks, setRevealedMasks] = useState<Record<string, boolean>>({});
+  const [revealAllMasks, setRevealAllMasks] = useState(false);
   const [checkupAnswers, setCheckupAnswers] = useState<Record<number, boolean>>({});
   const [popover, setPopover] = useState<WordGlossaryEntry | null>(null);
   const [memo, setMemo] = useState('');
@@ -58,22 +132,9 @@ export const StudyPage: React.FC<{ initialStep?: StudyStep }> = ({ initialStep =
   const [shadowDiffs, setShadowDiffs] = useState<Record<number, WordDiffToken[]>>({});
   const [micError, setMicError] = useState<string | null>(null);
   const [showCalendarDrawer, setShowCalendarDrawer] = useState(false);
-  const [voices, setVoices] = useState<SpeechSynthesisVoice[]>(() =>
-    audioEngine.getAvailableEnglishVoices(),
-  );
 
   const recorderRef = useRef<MediaRecorder | null>(null);
   const longPressRef = useRef<number | null>(null);
-
-  useEffect(() => {
-    const syncVoices = () => setVoices(audioEngine.getAvailableEnglishVoices());
-    syncVoices();
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      window.speechSynthesis.addEventListener('voiceschanged', syncVoices);
-      return () => window.speechSynthesis.removeEventListener('voiceschanged', syncVoices);
-    }
-    return undefined;
-  }, []);
 
   useEffect(() => {
     setStep(initialStep);
@@ -81,6 +142,8 @@ export const StudyPage: React.FC<{ initialStep?: StudyStep }> = ({ initialStep =
 
   useEffect(() => {
     setRevealed({});
+    setRevealedMasks({});
+    setRevealAllMasks(false);
     setCheckupAnswers({});
     setPopover(null);
     if (content) {
@@ -128,6 +191,11 @@ export const StudyPage: React.FC<{ initialStep?: StudyStep }> = ({ initialStep =
   const completedDates = useMemo(
     () => new Set(progress.filter((p) => p.course === course && p.completed).map((p) => p.date)),
     [course, progress],
+  );
+
+  const keyExpressionTexts = useMemo(
+    () => (content?.note?.keyExpressions ?? []).map((k) => k.expr),
+    [content],
   );
 
   if (!content) {
@@ -221,7 +289,52 @@ export const StudyPage: React.FC<{ initialStep?: StudyStep }> = ({ initialStep =
     setRecordingLineIdx(null);
   };
 
+  const isMaskKeyMode = (isListening && listenView === 'mask-key') || (!isListening && speakView === 'mask-key');
+
   const renderLineText = (line: ScriptLine) => {
+    if (isMaskKeyMode) {
+      const ranges = findKeyMaskRanges(line, keyExpressionTexts);
+      if (ranges.length > 0) {
+        const nodes: React.ReactNode[] = [];
+        let cursor = 0;
+        ranges.forEach((r, rIdx) => {
+          if (r.s > cursor) {
+            nodes.push(
+              <React.Fragment key={`t_${line.idx}_${rIdx}`}>
+                {line.en.slice(cursor, r.s)}
+              </React.Fragment>,
+            );
+          }
+          const maskKey = `${line.idx}_${rIdx}`;
+          const isOpen = revealAllMasks || Boolean(revealedMasks[maskKey]);
+          const phrase = line.en.slice(r.s, r.e);
+          const wordCount = phrase.trim().split(/\s+/).length;
+          nodes.push(
+            <button
+              key={`m_${maskKey}`}
+              type="button"
+              className={isOpen ? styles.maskedRevealed : styles.maskedBlank}
+              aria-pressed={isOpen}
+              aria-label={isOpen ? `공개된 표현: ${phrase}` : '주요 표현 가려짐, 탭하여 보기'}
+              onClick={(e) => {
+                e.stopPropagation();
+                setRevealedMasks((prev) => ({ ...prev, [maskKey]: !isOpen }));
+              }}
+            >
+              {isOpen ? phrase : wordCount > 1 ? `•••• (${wordCount}단어)` : '••••'}
+            </button>,
+          );
+          cursor = r.e;
+        });
+        if (cursor < line.en.length) {
+          nodes.push(
+            <React.Fragment key={`tail_${line.idx}`}>{line.en.slice(cursor)}</React.Fragment>,
+          );
+        }
+        return nodes;
+      }
+    }
+
     if (!isListening && speakView === 'chunks' && line.chunks && line.chunks.length > 1) {
       return line.chunks.map((chunk, i) => (
         <React.Fragment key={i}>
@@ -337,40 +450,41 @@ export const StudyPage: React.FC<{ initialStep?: StudyStep }> = ({ initialStep =
         </p>
       </div>
 
-      {/* Dedicated Audio & Crisp Female TTS Bar */}
+      {/* Dedicated Full-Episode Continuous Listening Bar (Speaking & Listening) */}
       <div className={styles.audioActionBar}>
         <div className={styles.rowWrap}>
-          {content.replayUrl && (
-            <a
-              href={content.replayUrl}
-              target="_blank"
-              rel="noreferrer"
-              style={{ textDecoration: 'none' }}
-            >
-              <Button variant="primary">🎧 원음 다시듣기 ↗</Button>
-            </a>
-          )}
-          <Button variant="secondary" onClick={() => audioEngine.togglePlay()}>
-            {snap.isPlaying ? '❚❚ 문장 TTS 중지' : '▶ 여성 음성 듣기'}
+          <Button
+            variant="primary"
+            onClick={() => {
+              if (snap.isPlaying && snap.contentId === content.id) {
+                audioEngine.pause();
+              } else if (
+                snap.contentId === content.id &&
+                snap.activeLineIdx > 0 &&
+                snap.activeLineIdx < content.script.length - 1
+              ) {
+                audioEngine.play();
+              } else {
+                audioEngine.playAllFromStart(content);
+              }
+            }}
+          >
+            {snap.isPlaying && snap.contentId === content.id
+              ? `❚❚ 전체 듣기 중지 (${snap.activeLineIdx + 1}/${content.script.length})`
+              : `▶ 오늘의 전체 듣기 (${content.script.length}문장)`}
           </Button>
+          {snap.contentId === content.id && snap.activeLineIdx > 0 && (
+            <Button
+              variant="secondary"
+              onClick={() => audioEngine.playAllFromStart(content)}
+              aria-label="1번 문장부터 처음부터 전체 듣기"
+            >
+              ↺ 처음부터
+            </Button>
+          )}
         </div>
 
         <div className={styles.rowWrap}>
-          {voices.length > 0 && (
-            <select
-              className={styles.select}
-              aria-label="영어 음성 선택"
-              value={snap.voiceName || voices[0]?.name || ''}
-              onChange={(e) => audioEngine.setPreferredVoice(e.target.value)}
-              style={{ maxWidth: 180, fontSize: 12 }}
-            >
-              {voices.map((v) => (
-                <option key={`${v.name}_${v.lang}`} value={v.name}>
-                  🎙 {v.name} ({v.lang})
-                </option>
-              ))}
-            </select>
-          )}
           {([0.75, 1.0, 1.25] as PlaybackSpeed[]).map((sp) => (
             <Button
               key={sp}
@@ -469,14 +583,15 @@ export const StudyPage: React.FC<{ initialStep?: StudyStep }> = ({ initialStep =
             </Card>
           )}
 
-          {/* Clean View Mode Bar */}
+          {/* Clean View Mode Bar (4 steps for Listening, 5 steps for Speaking incl. Key Expression Mask) */}
           {isListening ? (
             <div className={styles.rowWrap}>
               {(
                 [
                   ['blind', '1단계 블라인드'],
                   ['en', '2단계 영문만'],
-                  ['both', '3단계 한·영 대역'],
+                  ['mask-key', '3단계 주요표현 가리기'],
+                  ['both', '4단계 한·영 대역'],
                 ] as Array<[ListenView, string]>
               ).map(([m, label]) => (
                 <Button
@@ -485,6 +600,8 @@ export const StudyPage: React.FC<{ initialStep?: StudyStep }> = ({ initialStep =
                   onClick={() => {
                     setListenView(m);
                     setRevealed({});
+                    setRevealedMasks({});
+                    setRevealAllMasks(false);
                   }}
                 >
                   {label}
@@ -495,10 +612,11 @@ export const StudyPage: React.FC<{ initialStep?: StudyStep }> = ({ initialStep =
             <div className={styles.rowWrap}>
               {(
                 [
-                  ['full', '원문 읽기'],
-                  ['chunks', '청크(/) 말하기'],
-                  ['ko-only', '한→영 말하기'],
-                  ['shadow', '쉐도잉 녹음'],
+                  ['full', '1단계 원문 읽기'],
+                  ['mask-key', '2단계 주요표현 가리기'],
+                  ['chunks', '3단계 청크(/) 말하기'],
+                  ['ko-only', '4단계 한→영 말하기'],
+                  ['shadow', '5단계 쉐도잉 녹음'],
                 ] as Array<[SpeakView, string]>
               ).map(([m, label]) => (
                 <Button
@@ -507,11 +625,31 @@ export const StudyPage: React.FC<{ initialStep?: StudyStep }> = ({ initialStep =
                   onClick={() => {
                     setSpeakView(m);
                     setRevealed({});
+                    setRevealedMasks({});
+                    setRevealAllMasks(false);
                   }}
                 >
                   {label}
                 </Button>
               ))}
+            </div>
+          )}
+
+          {isMaskKeyMode && (
+            <div className={styles.speedBar}>
+              <span style={{ fontSize: 13, color: 'var(--muted)' }}>
+                가려진 주요 표현 빈칸(••••)을 탭하면 정답이 열립니다.
+              </span>
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  const next = !revealAllMasks;
+                  setRevealAllMasks(next);
+                  if (!next) setRevealedMasks({});
+                }}
+              >
+                {revealAllMasks ? '모두 다시 가리기' : '빈칸 모두 열기'}
+              </Button>
             </div>
           )}
 

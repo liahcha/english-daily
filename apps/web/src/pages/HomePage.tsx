@@ -20,6 +20,8 @@ import {
 } from '@routine/ui';
 import { CurriculumCalendar } from '../components/CurriculumCalendar';
 import { useActiveContent } from '../hooks/useActiveContent';
+import { useAudioSnapshot } from '../hooks/useAudioSnapshot';
+import { audioEngine } from '../services/audioEngine';
 import { useRoutineStore } from '../store/useRoutineStore';
 import styles from './Pages.module.css';
 
@@ -40,6 +42,7 @@ export const HomePage: React.FC = () => {
   const setSelectedDate = useRoutineStore((s) => s.setSelectedDate);
   const refreshContentsFromFirestore = useRoutineStore((s) => s.refreshContentsFromFirestore);
   const { course, content, courseHistory } = useActiveContent();
+  const snap = useAudioSnapshot();
 
   const [viewMode, setViewMode] = useState<'calendar' | 'list'>('calendar');
   const [listMonth, setListMonth] = useState<string>('202606');
@@ -183,16 +186,6 @@ export const HomePage: React.FC = () => {
                 </Badge>
                 <Badge tone="neutral">{resumeTarget.topicCategory}</Badge>
               </div>
-              {resumeTarget.replayUrl && (
-                <a
-                  href={resumeTarget.replayUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  style={{ fontSize: 12, fontWeight: 600 }}
-                >
-                  🎧 원음 다시듣기 ↗
-                </a>
-              )}
             </div>
 
             <div>
@@ -210,9 +203,25 @@ export const HomePage: React.FC = () => {
               <Badge tone="neutral">퀴즈 {resumeTarget.quiz.length}문항</Badge>
             </div>
 
-            <Button variant="primary" fullWidth onClick={() => openStudy(resumeTarget.date)}>
-              이 회차 바로 공부하기 →
-            </Button>
+            <div className={styles.rowWrap}>
+              <Button variant="primary" onClick={() => openStudy(resumeTarget.date)}>
+                이 회차 바로 공부하기 →
+              </Button>
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  if (snap.isPlaying && snap.contentId === resumeTarget.id) {
+                    audioEngine.pause();
+                  } else {
+                    audioEngine.playAllFromStart(resumeTarget);
+                  }
+                }}
+              >
+                {snap.isPlaying && snap.contentId === resumeTarget.id
+                  ? `❚❚ 전체 듣기 중지 (${snap.activeLineIdx + 1}/${resumeTarget.script.length})`
+                  : '▶ 오늘의 전체 듣기'}
+              </Button>
+            </div>
           </div>
         ) : (
           <div className={styles.stack}>

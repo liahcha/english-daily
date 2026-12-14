@@ -10,11 +10,14 @@ export interface AudioEngineSnapshot {
   durationMs: number;
   speed: PlaybackSpeed;
   activeLineIdx: number;
+  totalLines: number;
   repeatLineIdx: number | null;
   repeatCount: RepeatCount;
   repeatRemaining: number;
   voiceName: string;
 }
+
+const VOICE_STORAGE_KEY = 'english_daily_preferred_voice';
 
 type Listener = (snapshot: AudioEngineSnapshot) => void;
 
@@ -117,7 +120,9 @@ class PersistentAudioEngine {
   private content: DailyContent | null = null;
   private rafTimer: number | null = null;
   private speakTimer: number | null = null;
+  private nextLineTimer: number | null = null;
   private selectedVoice: SpeechSynthesisVoice | null = null;
+  private activeUtterance: SpeechSynthesisUtterance | null = null;
   private preferredVoiceName: string | null = null;
   private speakSeq = 0;
   private listeners = new Set<Listener>();
@@ -129,6 +134,7 @@ class PersistentAudioEngine {
     durationMs: 0,
     speed: 1.0,
     activeLineIdx: 0,
+    totalLines: 0,
     repeatLineIdx: null,
     repeatCount: 0,
     repeatRemaining: 0,
@@ -136,11 +142,19 @@ class PersistentAudioEngine {
   };
 
   constructor() {
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      this.refreshVoices();
-      window.speechSynthesis.addEventListener?.('voiceschanged', () => {
+    if (typeof window !== 'undefined') {
+      try {
+        const saved = window.localStorage.getItem(VOICE_STORAGE_KEY);
+        if (saved) this.preferredVoiceName = saved;
+      } catch {
+        // ignore storage restrictions
+      }
+      if ('speechSynthesis' in window) {
         this.refreshVoices();
-      });
+        window.speechSynthesis.addEventListener?.('voiceschanged', () => {
+          this.refreshVoices();
+        });
+      }
     }
   }
 
@@ -182,7 +196,15 @@ class PersistentAudioEngine {
   }
 
   setPreferredVoice(voiceName: string): void {
-    this.preferredVoiceName = voiceName;
+    this.preferredVoiceName = voiceName || null;
+    if (typeof window !== 'undefined') {
+      try {
+        if (voiceName) window.localStorage.setItem(VOICE_STORAGE_KEY, voiceName);
+        else window.localStorage.removeItem(VOICE_STORAGE_KEY);
+      } catch {
+        // ignore storage restrictions
+      }
+    }
     this.refreshVoices();
   }
 
@@ -226,6 +248,7 @@ class PersistentAudioEngine {
       durationMs,
       speed: defaultSpeed ?? this.state.speed,
       activeLineIdx: 0,
+      totalLines: content.script.length,
       repeatLineIdx: null,
       repeatCount: 0,
       repeatRemaining: 0,
@@ -269,6 +292,31 @@ class PersistentAudioEngine {
   togglePlay(): void {
     if (this.state.isPlaying) this.pause();
     else this.play();
+  }
+
+  /** Plays the entire episode sequentially from line 0 to the end (clears single-line repeat). */
+  playAllFromStart(content?: DailyContent): void {
+    if (content && this.content?.id !== content.id) {
+      this.loadContent(content);
+    }
+    if (!this.content || this.content.script.length === 0) return;
+
+    this.state.repeatLineIdx = null;
+    this.state.repeatCount = 0;
+    this.state.repeatRemaining = 0;
+    this.state.activeLineIdx = 0;
+    this.state.currentTimeMs = 0;
+    this.state.isPlaying = true;
+
+    if (this.audioEl) {
+      this.audioEl.currentTime = 0;
+      this.audioEl.playbackRate = this.state.speed;
+      void this.audioEl.play().catch(() => {});
+      this.startHtmlAudioLoop();
+    } else {
+      this.playCurrentTtsLine();
+    }
+    this.emit();
   }
 
   seekToMs(ms: number): void {
@@ -364,16 +412,19 @@ class PersistentAudioEngine {
     this.state.currentTimeMs = line.startMs;
     this.emit();
 
-    const seq = ++this.speakSeq;
-    this.speakWithClearFemaleVoice(line.en, this.state.speed, () => {
-      if (seq !== this.speakSeq || !this.state.isPlaying || !this.content) return;
+    this.speakWithClearFemaleVoice(line.en, this.state.speed, (spokenSeq) => {
+      if (spokenSeq !== this.speakSeq || !this.state.isPlaying || !this.content) return;
 
       // Handle sentence repeat
       if (this.state.repeatLineIdx === this.state.activeLineIdx) {
         if (this.state.repeatRemaining === -1 || this.state.repeatRemaining > 1) {
           if (this.state.repeatRemaining > 1) this.state.repeatRemaining -= 1;
           this.emit();
-          this.playCurrentTtsLine();
+          this.nextLineTimer = window.setTimeout(() => {
+            if (spokenSeq === this.speakSeq && this.state.isPlaying) {
+              this.playCurrentTtsLine();
+            }
+          }, 260);
           return;
         }
         this.state.repeatLineIdx = null;
@@ -388,11 +439,20 @@ class PersistentAudioEngine {
         return;
       }
       this.state.activeLineIdx = nextIdx;
-      this.playCurrentTtsLine();
+      // Short natural breath pause between sentences during continuous listening
+      this.nextLineTimer = window.setTimeout(() => {
+        if (spokenSeq === this.speakSeq && this.state.isPlaying) {
+          this.playCurrentTtsLine();
+        }
+      }, 220);
     });
   }
 
-  private speakWithClearFemaleVoice(text: string, rate: number, onEnded?: () => void): void {
+  private speakWithClearFemaleVoice(
+    text: string,
+    rate: number,
+    onEnded?: (spokenSeq: number) => void,
+  ): void {
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
     this.cancelSpeech();
     if (!this.selectedVoice) this.refreshVoices();
@@ -403,8 +463,13 @@ class PersistentAudioEngine {
       if (seq !== this.speakSeq) return;
       try {
         const cleanText = text.replace(/\s+/g, ' ').trim();
-        if (!cleanText) return;
+        if (!cleanText) {
+          onEnded?.(seq);
+          return;
+        }
         const utter = new SpeechSynthesisUtterance(cleanText);
+        // Hold reference so browser GC never drops onend mid-sentence
+        this.activeUtterance = utter;
         if (this.selectedVoice) {
           utter.voice = this.selectedVoice;
           utter.lang = this.selectedVoice.lang;
@@ -416,8 +481,14 @@ class PersistentAudioEngine {
         utter.volume = 1.0;
 
         if (onEnded) {
-          utter.onend = () => onEnded();
-          utter.onerror = () => {
+          utter.onend = () => {
+            if (this.activeUtterance === utter) this.activeUtterance = null;
+            onEnded(seq);
+          };
+          utter.onerror = (ev) => {
+            if (this.activeUtterance === utter) this.activeUtterance = null;
+            // Ignore intentional cancel/interrupted errors
+            if (ev.error === 'canceled' || ev.error === 'interrupted') return;
             if (seq === this.speakSeq) this.pause();
           };
         }
@@ -461,9 +532,14 @@ class PersistentAudioEngine {
 
   private cancelSpeech(): void {
     this.speakSeq += 1;
+    this.activeUtterance = null;
     if (this.speakTimer !== null) {
       window.clearTimeout(this.speakTimer);
       this.speakTimer = null;
+    }
+    if (this.nextLineTimer !== null) {
+      window.clearTimeout(this.nextLineTimer);
+      this.nextLineTimer = null;
     }
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       try {

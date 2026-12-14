@@ -1,13 +1,26 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import type { Course, ThemePreference } from '@routine/core';
 import { Badge, Button, Card } from '@routine/ui';
-import type { PlaybackSpeed } from '../services/audioEngine';
+import { useAudioSnapshot } from '../hooks/useAudioSnapshot';
+import { audioEngine, type PlaybackSpeed } from '../services/audioEngine';
 import { useRoutineStore } from '../store/useRoutineStore';
 import styles from './Pages.module.css';
 
-/**
- * Spec F9: Intentionally minimal — exposes ONLY the 7 approved user settings.
- */
+const REFERENCE_SOURCES = [
+  {
+    id: 'listening',
+    label: 'Listening 오디오 다시듣기',
+    desc: 'Listening 회차 원음 방송 다시듣기 (참고 Source)',
+    url: 'https://5dang.ebs.co.kr/auschool/sub/replay?courseId=BK0KAKG0000000001&stepId=01BK0KAKG0000000001&prodId=207',
+  },
+  {
+    id: 'speaking',
+    label: 'Speaking 오디오 다시듣기',
+    desc: 'Speaking 회차 원음 방송 다시듣기 (참고 Source)',
+    url: 'https://5dang.ebs.co.kr/auschool/sub/replay?courseId=BK0KAKC0000000014&stepId=01BK0KAKC0000000014&prodId=200',
+  },
+] as const;
+
 export const SettingsPage: React.FC = () => {
   const profile = useRoutineStore((s) => s.profile);
   const updateSettings = useRoutineStore((s) => s.updateSettings);
@@ -17,10 +30,24 @@ export const SettingsPage: React.FC = () => {
   const signInEmail = useRoutineStore((s) => s.signInEmail);
   const signOutUser = useRoutineStore((s) => s.signOutUser);
   const showToast = useRoutineStore((s) => s.showToast);
+  const audioSnap = useAudioSnapshot();
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [voices, setVoices] = useState<SpeechSynthesisVoice[]>(() =>
+    audioEngine.getAvailableEnglishVoices(),
+  );
+
+  useEffect(() => {
+    const syncVoices = () => setVoices(audioEngine.getAvailableEnglishVoices());
+    syncVoices();
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.addEventListener('voiceschanged', syncVoices);
+      return () => window.speechSynthesis.removeEventListener('voiceschanged', syncVoices);
+    }
+    return undefined;
+  }, []);
 
   const handleExport = () => {
     const json = exportAllDataJson();
@@ -37,7 +64,7 @@ export const SettingsPage: React.FC = () => {
   return (
     <div className={styles.stack}>
       <div>
-        <span className="type-caption">F9 · 환경 설정 (7개 핵심 항목)</span>
+        <span className="type-caption">환경 설정 · 일반 정보</span>
         <h1 className="type-display">설정</h1>
       </div>
 
@@ -160,11 +187,54 @@ export const SettingsPage: React.FC = () => {
           </select>
         </div>
 
-        {/* 7. 계정 / 데이터 내보내기·삭제 */}
+        {/* 7. 영어 듣기 음성 (설정에서 1회 선택 후 자동 유지) */}
+        <div className={styles.settingsRow}>
+          <div>
+            <strong>7. 영어 듣기 음성</strong>
+            <p className={styles.mutedText} style={{ fontSize: 13 }}>
+              한 번 선택하면 Listening · Speaking 전체 듣기에 자동 적용됩니다
+            </p>
+          </div>
+          <div className={styles.rowWrap}>
+            {voices.length > 0 ? (
+              <select
+                className={styles.select}
+                aria-label="영어 듣기 음성 선택"
+                value={audioSnap.voiceName || voices[0]?.name || ''}
+                onChange={(e) => {
+                  audioEngine.setPreferredVoice(e.target.value);
+                  showToast(`듣기 음성을 '${e.target.value}'로 저장했습니다.`);
+                }}
+                style={{ maxWidth: 210 }}
+              >
+                {voices.map((v) => (
+                  <option key={`${v.name}_${v.lang}`} value={v.name}>
+                    {v.name} ({v.lang})
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <Badge tone="neutral">기본 여성 음성 자동 선택</Badge>
+            )}
+            <Button
+              variant="secondary"
+              onClick={() =>
+                audioEngine.speakSnippet(
+                  'Hello! Welcome to English Daily. Let us practice listening and speaking together.',
+                  profile.defaultSpeed,
+                )
+              }
+            >
+              🔊 미리듣기
+            </Button>
+          </div>
+        </div>
+
+        {/* 8. 계정 / 데이터 내보내기·삭제 */}
         <div className={styles.settingsRow} style={{ flexDirection: 'column', alignItems: 'stretch' }}>
           <div className={styles.rowBetween}>
             <div>
-              <strong>7. 계정 / 데이터 내보내기·삭제</strong>
+              <strong>8. 계정 / 데이터 내보내기·삭제</strong>
               <p className={styles.mutedText} style={{ fontSize: 13 }}>
                 현재 상태:{' '}
                 {profile.isAnonymous
@@ -250,6 +320,47 @@ export const SettingsPage: React.FC = () => {
                 </Button>
               </div>
             )}
+          </div>
+        </div>
+      </Card>
+
+      {/* 일반 정보 · 앱 정보 & 참고 Source */}
+      <Card>
+        <div className={styles.stack}>
+          <div className={styles.rowBetween}>
+            <div>
+              <span className="type-caption">일반 정보 · 앱 정보</span>
+              <h2 className="type-title" style={{ marginTop: 4 }}>
+                English Daily
+              </h2>
+            </div>
+            <Badge tone="accent">v2.0 · PWA</Badge>
+          </div>
+
+          <p className={styles.mutedText} style={{ fontSize: 14, lineHeight: 1.6 }}>
+            English Daily는 매일 Listening과 Speaking 회차를 달력 기반으로 탐색하며, 전체 원문
+            연속 듣기·단계별 가리기 학습(주요 표현 가리기 포함)·핵심 표현 및 패턴 정리·실전
+            퀴즈·간격 반복(SRS) 암기·학습 기록을 하나의 루틴으로 관리하는 개인 영어 학습
+            웹앱입니다.
+          </p>
+
+          <div className={styles.stack} style={{ gap: 8 }}>
+            <span className="type-caption">참고 Source (바로가기)</span>
+            {REFERENCE_SOURCES.map((src) => (
+              <a
+                key={src.id}
+                href={src.url}
+                target="_blank"
+                rel="noreferrer"
+                className={styles.sourceLinkCard}
+              >
+                <div>
+                  <div style={{ fontWeight: 700, fontSize: 14 }}>{src.label}</div>
+                  <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 2 }}>{src.desc}</div>
+                </div>
+                <Badge tone="neutral">바로가기 ↗</Badge>
+              </a>
+            ))}
           </div>
         </div>
       </Card>

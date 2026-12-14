@@ -226,16 +226,6 @@ export const CurriculumCalendar: React.FC<CurriculumCalendarProps> = ({
               <Badge tone="neutral">{selectedEp.topicCategory}</Badge>
               {completedDates.has(selectedEp.date) && <Badge tone="success">✓ 완료</Badge>}
             </div>
-            {selectedEp.replayUrl && (
-              <a
-                href={selectedEp.replayUrl}
-                target="_blank"
-                rel="noreferrer"
-                style={{ fontSize: 12, fontWeight: 600 }}
-              >
-                🎧 원음 다시듣기 ↗
-              </a>
-            )}
           </div>
 
           <div>
