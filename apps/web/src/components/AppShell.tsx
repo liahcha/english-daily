@@ -11,6 +11,7 @@ import {
   IconHeadphones,
   IconHome,
   IconLayers,
+  IconMic,
   IconSettings,
   IconSparkles,
   Toast,
@@ -40,9 +41,11 @@ const PRIMARY_TABS = [
 export const AppShell: React.FC = () => {
   const navigate = useNavigate();
   const isOnline = useRoutineStore((s) => s.isOnline);
+  const profile = useRoutineStore((s) => s.profile);
   const cards = useRoutineStore((s) => s.cards);
   const mistakes = useRoutineStore((s) => s.mistakes);
   const toast = useRoutineStore((s) => s.toast);
+  const setCourse = useRoutineStore((s) => s.setCourse);
   const saveExpressionCard = useRoutineStore((s) => s.saveExpressionCard);
   const { content } = useActiveContent();
 
@@ -141,6 +144,32 @@ export const AppShell: React.FC = () => {
   };
 
   const courseInfo = content ? getCourseLabel(content.course) : null;
+  const activeCourse = profile.course;
+
+  const renderCourseSwitcher = () => (
+    <div className={styles.courseSwitcher} role="tablist" aria-label="학습 모드 전환">
+      <button
+        type="button"
+        role="tab"
+        aria-selected={activeCourse === 'gwiteu'}
+        className={`${styles.courseBtn} ${activeCourse === 'gwiteu' ? styles.courseBtnListen : ''}`}
+        onClick={() => void setCourse('gwiteu')}
+      >
+        <IconHeadphones size={15} />
+        <span>Listening</span>
+      </button>
+      <button
+        type="button"
+        role="tab"
+        aria-selected={activeCourse === 'ipteu'}
+        className={`${styles.courseBtn} ${activeCourse === 'ipteu' ? styles.courseBtnSpeak : ''}`}
+        onClick={() => void setCourse('ipteu')}
+      >
+        <IconMic size={15} />
+        <span>Speaking</span>
+      </button>
+    </div>
+  );
 
   return (
     <div className={styles.shell}>
@@ -177,23 +206,23 @@ export const AppShell: React.FC = () => {
         </div>
       )}
 
-      {/* Mobile Frosted Header */}
+      {/* Mobile & Tablet Fixed Frosted Header with always-visible Listening / Speaking switcher */}
       <header className={styles.mobileHeader}>
-        <Link to="/" className={styles.brand}>
-          <img src={iconSrc} alt="" className={styles.brandIcon} />
-          <span>English Daily</span>
-        </Link>
-        <div className={styles.headerActions}>
-          <Link to="/vault" className={styles.headerLink} aria-label="표현 아카이브">
-            <IconBookmark size={17} />
+        <div className={styles.mobileHeaderTop}>
+          <Link to="/" className={styles.brand}>
+            <img src={iconSrc} alt="" className={styles.brandIcon} />
+            <span>English Daily</span>
           </Link>
-          <Link to="/flashcards" className={styles.headerLink}>
-            암기 {dueInfo.totalDue > 0 ? `(${dueInfo.totalDue})` : ''}
-          </Link>
-          <Link to="/settings" className={styles.headerLink} aria-label="설정">
-            <IconSettings size={17} />
-          </Link>
+          <div className={styles.headerActions}>
+            <Link to="/flashcards" className={styles.headerLink}>
+              암기 {dueInfo.totalDue > 0 ? `(${dueInfo.totalDue})` : ''}
+            </Link>
+            <Link to="/settings" className={styles.headerLink} aria-label="설정">
+              <IconSettings size={17} />
+            </Link>
+          </div>
         </div>
+        {renderCourseSwitcher()}
       </header>
 
       <div className={styles.layoutGrid}>
@@ -203,6 +232,8 @@ export const AppShell: React.FC = () => {
             <img src={iconSrc} alt="" className={styles.brandIcon} />
             <span>English Daily</span>
           </Link>
+
+          {renderCourseSwitcher()}
 
           <nav className={styles.sideNavList}>
             {PRIMARY_TABS.map(({ to, label, Icon }) => (
@@ -216,32 +247,18 @@ export const AppShell: React.FC = () => {
               >
                 <Icon size={18} />
                 <span>{label}</span>
+                {to === '/vault' && unresolvedMistakes > 0 && (
+                  <Badge tone="danger">{unresolvedMistakes}</Badge>
+                )}
+                {to === '/flashcards' && dueInfo.totalDue > 0 && (
+                  <Badge tone="accent">{dueInfo.totalDue}</Badge>
+                )}
               </NavLink>
             ))}
           </nav>
 
           <div className={styles.sideSection}>
-            <span className="type-caption">복습 · 아카이브</span>
-            <NavLink
-              to="/vault"
-              className={({ isActive }) =>
-                `${styles.sideLink} ${isActive ? styles.sideLinkActive : ''}`
-              }
-            >
-              <IconBookmark size={18} />
-              <span>표현 아카이브</span>
-              {unresolvedMistakes > 0 && <Badge tone="danger">{unresolvedMistakes}</Badge>}
-            </NavLink>
-            <NavLink
-              to="/flashcards"
-              className={({ isActive }) =>
-                `${styles.sideLink} ${isActive ? styles.sideLinkActive : ''}`
-              }
-            >
-              <IconLayers size={18} />
-              <span>SRS 암기</span>
-              {dueInfo.totalDue > 0 && <Badge tone="accent">{dueInfo.totalDue}</Badge>}
-            </NavLink>
+            <span className="type-caption">도구 · 설정</span>
             <NavLink
               to="/weekend"
               className={({ isActive }) =>

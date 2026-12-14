@@ -42,22 +42,22 @@ export const SettingsPage: React.FC = () => {
       </div>
 
       <Card>
-        {/* 1. 기본 과정 */}
+        {/* 1. 기본 모드 */}
         <div className={styles.settingsRow}>
           <div>
-            <strong>1. 기본 과정</strong>
+            <strong>1. 기본 학습 모드</strong>
             <p className={styles.mutedText} style={{ fontSize: 13 }}>
-              앱 실행 시 홈에 표시할 EBS 라디오 과정
+              앱 실행 시 홈에 기본 표시할 트랙
             </p>
           </div>
           <select
             className={styles.select}
             value={profile.course}
-            aria-label="기본 과정 선택"
+            aria-label="기본 학습 모드 선택"
             onChange={(e) => void updateSettings({ course: e.target.value as Course })}
           >
-            <option value="ipteu">입이 트이는 영어 (입트영)</option>
-            <option value="gwiteu">귀가 트이는 영어 (귀트영)</option>
+            <option value="gwiteu">Listening (청취)</option>
+            <option value="ipteu">Speaking (말하기)</option>
           </select>
         </div>
 

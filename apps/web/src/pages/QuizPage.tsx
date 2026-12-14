@@ -397,13 +397,13 @@ export const QuizPage: React.FC<{ embedded?: boolean }> = ({ embedded = false })
       <div className={styles.rowBetween}>
         <div>
           <span className="type-caption">
-            {content.course === 'ipteu' ? '입트영 말하기·출력 퀴즈' : '귀트영 청취·받아쓰기 퀴즈'} (
+            {content.course === 'ipteu' ? 'Speaking 말하기·출력 퀴즈' : 'Listening 청취·이해 퀴즈'} (
             {currentIndex + 1} / {items.length})
           </span>
           <h1 className="type-display">{TYPE_LABEL[currentItem.type]}</h1>
         </div>
         <Badge tone={content.course === 'ipteu' ? 'accent' : 'success'}>
-          {content.course === 'ipteu' ? '입트영 B1–B2' : '귀트영 B2–C1'}
+          {content.course === 'ipteu' ? 'Speaking B1–B2' : 'Listening B2–C1'}
         </Badge>
       </div>
 

@@ -60,10 +60,10 @@ const FEATURE_TESTS: FeatureCheckItem[] = [
     code: 'F3',
     title: 'AI 학습노트',
     route: '/note',
-    description: '고정 6섹션(요지·핵심표현5·패턴·발음·퀴즈진입·강사코멘트)·복사·PDF·개인 메모',
+    description: '요지·핵심표현·패턴·발음·퀴즈진입·개인 메모',
     checkpoints: [
-      '6개 섹션 순서 및 핵심표현별 ⭐ 저장·CEFR 배지·발음 듣기 확인',
-      '노트 전체 복사 / PDF 내보내기 / 개인 메모 저장 유지 확인',
+      '핵심표현별 저장·CEFR 배지·여성 음성 발음 듣기 확인',
+      '핵심 패턴 연습 및 개인 메모 저장 유지 확인',
     ],
   },
   {
@@ -71,9 +71,9 @@ const FEATURE_TESTS: FeatureCheckItem[] = [
     code: 'F4',
     title: '퀴즈 엔진 (Q1~Q7)',
     route: '/quiz',
-    description: '입트영(Q1/Q4/Q6/Q7)·귀트영(Q1/Q3/Q5/Q2), 1회 재도전, 오답 자동 적재, 작문 루브릭',
+    description: 'Speaking(Q1/Q4/Q6/Q7)·Listening(Q1/Q3/Q5/Q2), 1회 재도전, 오답 자동 적재, 작문 루브릭',
     checkpoints: [
-      '입트영↔귀트영 전환해 Q1~Q7 전 타입 풀이 및 키보드(1~4, Enter) 조작 확인',
+      'Listening↔Speaking 전환해 Q1~Q7 전 타입 풀이 및 키보드(1~4, Enter) 조작 확인',
       'Q3 철자 ±1 관용, Q4 단어 칩 탭/드래그, Q5 받아쓰기 Diff, Q6 건너뛰기 확인',
       'Q7 작문 채점 시 점수보다 수정문(Corrected)과 피드백이 먼저 보이는지 확인',
     ],
@@ -105,7 +105,7 @@ const FEATURE_TESTS: FeatureCheckItem[] = [
     code: 'F7',
     title: '오답노트 & 내 표현함',
     route: '/vault',
-    description: '오류 유형 자동 태깅, 오답 재시험(2회 연속 정답 졸업), 5점 숙달도, 태그·CSV/PDF',
+    description: '오류 유형 자동 태깅, 오답 재시험(2회 연속 정답 졸업), 5점 숙달도, 태그·CSV',
     checkpoints: [
       '오류 유형(어휘/전치사/시제/어순/듣기/발음) 필터 및 "오답만 다시 풀기" 2연속 졸업 확인',
       '내 표현함 검색·사용자 태그 추가/삭제·5점 숙달도 인디케이터·CSV 내보내기 확인',
@@ -119,7 +119,7 @@ const FEATURE_TESTS: FeatureCheckItem[] = [
     description: '12주 히트맵(날짜 탭 이동), 월간 요약, 스트릭 프리즈(월 2회), 과정별 통계',
     checkpoints: [
       '12주 히트맵 농도(0~4) 및 날짜 셀 클릭 시 해당 회차 스크립트 이동 확인',
-      '전체/입트영/귀트영 필터 전환 및 "오늘 스트릭 프리즈 사용" 동작 확인',
+      '전체/Listening/Speaking 필터 전환 및 "오늘 스트릭 프리즈 사용" 동작 확인',
     ],
   },
   {
@@ -136,13 +136,13 @@ const FEATURE_TESTS: FeatureCheckItem[] = [
   {
     id: 'ai_review',
     code: 'AI 자동검수',
-    title: 'AI 강사 자동 검수 & 11월 42회차 DB',
+    title: '2026년 1~6월 258회차 DB & 달력 커리큘럼',
     route: '/',
-    description: '입트영 21회차 + 귀트영 21회차 = 총 42회차 11월 초판 DB 및 P5 AI 강사 자동 검수 배지',
+    description: 'Listening 129회차 + Speaking 129회차 = 총 258회차 실전 콘텐츠 및 달력 기반 학습',
     checkpoints: [
-      '홈 상단에서 입이 트이는 영어(21회차) ↔ 귀가 트이는 영어(21회차) 전환 확인',
-      '11월 회차 아카이브에서 원하는 날짜(Day 1~21)를 선택해 스크립트·노트·퀴즈 반영 확인',
-      'AI 강사 검수 완료 배지 및 노트 하단 6번 AI 강사 코멘트 노출 확인',
+      '고정 바에서 Listening ↔ Speaking 1탭 전환 확인',
+      '7열 월별 달력에서 원하는 날짜를 선택해 스크립트·노트·퀴즈 반영 확인',
+      '선명한 영어 여성 음성 TTS 재생 및 음성 선택 드롭다운 확인',
     ],
   },
 ];
@@ -249,7 +249,7 @@ export const QaWorkbenchPage: React.FC = () => {
         <div className={styles.statCard}>
           <span className="type-caption">현재 과정 / 상태</span>
           <span className={styles.statValue} style={{ fontSize: 16 }}>
-            {profile.course === 'ipteu' ? '입트영' : '귀트영'} · {content?.status ?? '-'}
+            {profile.course === 'ipteu' ? 'Speaking' : 'Listening'} · {content?.status ?? '-'}
           </span>
         </div>
         <div className={styles.statCard}>
@@ -324,8 +324,8 @@ export const QaWorkbenchPage: React.FC = () => {
             </span>
             {(
               [
-                ['ipteu', '입트영 · B1–B2 말하기 (Q1·Q4·Q6×2·Q7)'],
-                ['gwiteu', '귀트영 · B2–C1 청취 (Q1×2·Q3×2·Q5×2·Q2)'],
+                ['gwiteu', 'Listening · B2–C1 청취 (Q1×3·Q3×2·Q5×2)'],
+                ['ipteu', 'Speaking · B1–B2 말하기 (Q1·Q4×2·Q6×2·Q7)'],
               ] as Array<[Course, string]>
             ).map(([c, label]) => (
               <Button

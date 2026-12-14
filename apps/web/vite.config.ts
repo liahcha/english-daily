@@ -51,7 +51,7 @@ export default defineConfig(({ mode }) => {
           name: 'English Daily',
           short_name: 'English Daily',
           description:
-            '입이 트이는 영어(말하기) · 귀가 트이는 영어(청취) 매일 원문 스크립트·노트·퀴즈·주제별 표현 아카이브 PWA',
+            'Listening · Speaking 매일 원문 스크립트·노트·퀴즈·주제별 표현 아카이브 PWA',
           start_url: './',
           scope: './',
           display: 'standalone',

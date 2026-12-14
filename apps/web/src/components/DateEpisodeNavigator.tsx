@@ -67,7 +67,7 @@ export const DateEpisodeNavigator: React.FC<{ showCourseToggle?: boolean }> = ({
               className={`${styles.coursePill} ${course === 'ipteu' ? styles.coursePillSpeak : ''}`}
               onClick={() => void setCourse('ipteu')}
             >
-              입트영 · 말하기
+              Speaking
             </button>
             <button
               type="button"
@@ -76,7 +76,7 @@ export const DateEpisodeNavigator: React.FC<{ showCourseToggle?: boolean }> = ({
               className={`${styles.coursePill} ${course === 'gwiteu' ? styles.coursePillListen : ''}`}
               onClick={() => void setCourse('gwiteu')}
             >
-              귀트영 · 청취
+              Listening
             </button>
           </div>
         )}

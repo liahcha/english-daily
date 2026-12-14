@@ -370,9 +370,9 @@ export const FlashcardPage: React.FC = () => {
                 value={courseFilter}
                 onChange={(e) => setCourseFilter(e.target.value as 'all' | Course)}
               >
-                <option value="all">전체 과정</option>
-                <option value="ipteu">입트영</option>
-                <option value="gwiteu">귀트영</option>
+                <option value="all">전체 트랙</option>
+                <option value="gwiteu">Listening</option>
+                <option value="ipteu">Speaking</option>
               </select>
             </label>
 

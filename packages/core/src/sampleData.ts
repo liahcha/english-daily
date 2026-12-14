@@ -861,18 +861,18 @@ export function getCourseLabel(course: Course): {
 } {
   if (course === 'ipteu') {
     return {
-      name: '입이 트이는 영어',
-      shortName: '입트영',
-      time: '매일 06:00',
-      level: 'B1–B2 중급 말하기',
-      focus: '주제 본문 + 실전 대화 · 말하기/작문 중심',
+      name: 'Speaking',
+      shortName: 'Speaking',
+      time: 'Speaking Practice',
+      level: 'B1–B2',
+      focus: '주제 에세이 + 실전 대화 · 말하기/작문 중심',
     };
   }
   return {
-    name: '귀가 트이는 영어',
-    shortName: '귀트영',
-    time: '매일 06:20',
-    level: 'B2–C1 중고급 청취',
-    focus: '확장 청취 원문 + 연음 분석 · 듣기/받아쓰기 중심',
+    name: 'Listening',
+    shortName: 'Listening',
+    time: 'Listening Practice',
+    level: 'B2–C1',
+    focus: 'PART 01~03 원문 청취 · 이해/받아쓰기 중심',
   };
 }

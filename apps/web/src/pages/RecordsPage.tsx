@@ -111,7 +111,7 @@ export const RecordsPage: React.FC = () => {
               variant={courseFilter === c ? 'primary' : 'secondary'}
               onClick={() => setCourseFilter(c)}
             >
-              {c === 'all' ? '전체' : c === 'ipteu' ? '입트영' : '귀트영'}
+              {c === 'all' ? '전체' : c === 'ipteu' ? 'Speaking' : 'Listening'}
             </Button>
           ))}
         </div>

@@ -113,7 +113,7 @@ export const VaultPage: React.FC = () => {
       csvEscape(c.expr),
       csvEscape(c.meaningKo),
       csvEscape(c.example),
-      c.course === 'ipteu' ? '입트영' : '귀트영',
+      c.course === 'ipteu' ? 'Speaking' : 'Listening',
       String(c.box),
       csvEscape(c.tags.join(';')),
       c.sourceDate,
@@ -241,7 +241,7 @@ export const VaultPage: React.FC = () => {
             ))}
           </select>
 
-          <Badge tone="neutral">{card.course === 'ipteu' ? '입트영' : '귀트영'}</Badge>
+          <Badge tone="neutral">{card.course === 'ipteu' ? 'Speaking' : 'Listening'}</Badge>
 
           {card.tags.map((t) => (
             <Badge key={t} tone="neutral">
@@ -357,9 +357,6 @@ export const VaultPage: React.FC = () => {
                   <Button variant="secondary" onClick={handleExportCsv}>
                     CSV
                   </Button>
-                  <Button variant="secondary" onClick={() => window.print()}>
-                    PDF
-                  </Button>
                 </div>
               </div>
 
@@ -429,8 +426,8 @@ export const VaultPage: React.FC = () => {
                     onChange={(e) => setNewCourse(e.target.value as Course)}
                     aria-label="과정 선택"
                   >
-                    <option value="ipteu">입트영</option>
-                    <option value="gwiteu">귀트영</option>
+                    <option value="gwiteu">Listening</option>
+                    <option value="ipteu">Speaking</option>
                   </select>
                 </div>
                 <input

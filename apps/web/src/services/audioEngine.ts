@@ -13,21 +13,113 @@ export interface AudioEngineSnapshot {
   repeatLineIdx: number | null;
   repeatCount: RepeatCount;
   repeatRemaining: number;
+  voiceName: string;
 }
 
 type Listener = (snapshot: AudioEngineSnapshot) => void;
 
+const NOVELTY_VOICE_BLACKLIST = [
+  'whisper',
+  'bells',
+  'boing',
+  'bubbles',
+  'cellos',
+  'zarvox',
+  'trinoids',
+  'bad news',
+  'good news',
+  'albert',
+  'bahh',
+  'jester',
+  'organ',
+  'superstar',
+  'wobble',
+  'ralph',
+  'fred',
+  'junior',
+  'kathy',
+  'eddy',
+  'flo',
+  'grandma',
+  'grandpa',
+  'reed',
+  'rocko',
+  'sandy',
+  'shelley',
+];
+
+const PREFERRED_FEMALE_VOICES = [
+  'ava (premium)',
+  'zoe (premium)',
+  'samantha (enhanced)',
+  'allison (enhanced)',
+  'nicky (enhanced)',
+  'google us english',
+  'microsoft aria online',
+  'microsoft jenny online',
+  'microsoft ava online',
+  'samantha',
+  'ava',
+  'zoe',
+  'allison',
+  'karen',
+  'moira',
+  'tessa',
+  'victoria',
+  'microsoft zira',
+  'google uk english female',
+];
+
+function isBlacklistedVoice(name: string): boolean {
+  const lower = name.toLowerCase();
+  return NOVELTY_VOICE_BLACKLIST.some((bad) => lower.includes(bad));
+}
+
+function rankFemaleEnglishVoice(voice: SpeechSynthesisVoice): number {
+  const nameLower = voice.name.toLowerCase();
+  const langLower = voice.lang.toLowerCase();
+
+  if (!langLower.startsWith('en')) return -1000;
+  if (isBlacklistedVoice(voice.name)) return -1000;
+
+  let score = 0;
+  if (langLower === 'en-us' || langLower === 'en_us') score += 50;
+  else if (langLower === 'en-gb' || langLower === 'en_gb') score += 35;
+  else score += 20;
+
+  // Match preferred crisp female voices
+  for (let i = 0; i < PREFERRED_FEMALE_VOICES.length; i++) {
+    const target = PREFERRED_FEMALE_VOICES[i]!;
+    if (nameLower === target || nameLower.includes(target)) {
+      score += 500 - i * 20;
+      break;
+    }
+  }
+
+  if (/premium|enhanced|natural|neural|online/.test(nameLower)) score += 45;
+  if (/female/.test(nameLower)) score += 30;
+  // Deprioritize clearly male names when selecting crisp female voice
+  if (/\b(alex|daniel|aaron|arthur|gordon|rishi|oliver|male|david|mark|guy)\b/.test(nameLower)) {
+    score -= 120;
+  }
+
+  return score;
+}
+
 /**
- * Persistent audio controller that survives route transitions (Spec 1.3 & QA-PL-03).
- * Uses HTMLAudioElement for real audio URLs and a 60ms precision timeline + Web Speech API
- * for `synth://` demo episodes so sync highlight, ±5s seek, speed, and A-B repeat all work live.
+ * Persistent audio controller that survives route transitions.
+ * Selects an articulate, high-quality female English TTS voice (explicitly filtering out
+ * broken/novelty voices like macOS Whisper) and uses utterance-driven line progression
+ * so sentences never clip or distort.
  */
 class PersistentAudioEngine {
   private audioEl: HTMLAudioElement | null = null;
   private content: DailyContent | null = null;
   private rafTimer: number | null = null;
-  private lastTickMs = 0;
-  private lastSpokenIdx = -1;
+  private speakTimer: number | null = null;
+  private selectedVoice: SpeechSynthesisVoice | null = null;
+  private preferredVoiceName: string | null = null;
+  private speakSeq = 0;
   private listeners = new Set<Listener>();
 
   private state: AudioEngineSnapshot = {
@@ -40,7 +132,59 @@ class PersistentAudioEngine {
     repeatLineIdx: null,
     repeatCount: 0,
     repeatRemaining: 0,
+    voiceName: 'English Female',
   };
+
+  constructor() {
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      this.refreshVoices();
+      window.speechSynthesis.addEventListener?.('voiceschanged', () => {
+        this.refreshVoices();
+      });
+    }
+  }
+
+  private refreshVoices(): void {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    const voices = window.speechSynthesis.getVoices();
+    if (!voices || voices.length === 0) return;
+
+    if (this.preferredVoiceName) {
+      const exact = voices.find((v) => v.name === this.preferredVoiceName);
+      if (exact) {
+        this.selectedVoice = exact;
+        this.state.voiceName = exact.name;
+        this.emit();
+        return;
+      }
+    }
+
+    const ranked = voices
+      .map((v) => ({ v, score: rankFemaleEnglishVoice(v) }))
+      .filter((x) => x.score > -500)
+      .sort((a, b) => b.score - a.score);
+
+    const best = ranked[0]?.v ?? null;
+    if (best) {
+      this.selectedVoice = best;
+      this.state.voiceName = best.name;
+      this.emit();
+    }
+  }
+
+  getAvailableEnglishVoices(): SpeechSynthesisVoice[] {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return [];
+    return window.speechSynthesis
+      .getVoices()
+      .filter((v) => v.lang.toLowerCase().startsWith('en') && !isBlacklistedVoice(v.name))
+      .sort((a, b) => rankFemaleEnglishVoice(b) - rankFemaleEnglishVoice(a))
+      .slice(0, 8);
+  }
+
+  setPreferredVoice(voiceName: string): void {
+    this.preferredVoiceName = voiceName;
+    this.refreshVoices();
+  }
 
   subscribe(listener: Listener): () => void {
     this.listeners.add(listener);
@@ -58,7 +202,6 @@ class PersistentAudioEngine {
     if (this.content?.id === content.id) return;
     this.pause();
     this.content = content;
-    this.lastSpokenIdx = -1;
 
     const lastLineEnd = content.script[content.script.length - 1]?.endMs ?? 0;
     const durationMs = Math.max(content.durationSec * 1000, lastLineEnd, 1000);
@@ -76,6 +219,7 @@ class PersistentAudioEngine {
     }
 
     this.state = {
+      ...this.state,
       contentId: content.id,
       isPlaying: false,
       currentTimeMs: 0,
@@ -96,42 +240,35 @@ class PersistentAudioEngine {
     if (this.state.currentTimeMs >= this.state.durationMs) {
       this.state.currentTimeMs = 0;
       this.state.activeLineIdx = 0;
-      this.lastSpokenIdx = -1;
     }
 
     this.state.isPlaying = true;
-    this.lastTickMs = performance.now();
 
     if (this.audioEl) {
       this.audioEl.currentTime = this.state.currentTimeMs / 1000;
       this.audioEl.playbackRate = this.state.speed;
-      void this.audioEl.play().catch(() => {
-        // Fallback silently if autoplay blocked
-      });
+      void this.audioEl.play().catch(() => {});
+      this.startHtmlAudioLoop();
     } else {
-      this.speakLineIfChanged(this.state.activeLineIdx);
+      this.playCurrentTtsLine();
     }
 
-    this.startLoop();
     this.emit();
   }
 
   pause(): void {
     this.state.isPlaying = false;
     this.stopLoop();
+    this.cancelSpeech();
     if (this.audioEl) {
       this.audioEl.pause();
     }
-    this.cancelSpeech();
     this.emit();
   }
 
   togglePlay(): void {
-    if (this.state.isPlaying) {
-      this.pause();
-    } else {
-      this.play();
-    }
+    if (this.state.isPlaying) this.pause();
+    else this.play();
   }
 
   seekToMs(ms: number): void {
@@ -142,8 +279,7 @@ class PersistentAudioEngine {
     if (this.audioEl) {
       this.audioEl.currentTime = clamped / 1000;
     } else if (this.state.isPlaying) {
-      this.lastSpokenIdx = -1;
-      this.speakLineIfChanged(idx);
+      this.playCurrentTtsLine();
     }
     this.emit();
   }
@@ -160,12 +296,16 @@ class PersistentAudioEngine {
     if (this.audioEl) {
       this.audioEl.currentTime = line.startMs / 1000;
     }
-    this.lastSpokenIdx = -1;
     if (autoPlay) {
-      this.play();
-    } else {
-      this.emit();
+      this.state.isPlaying = true;
+      if (this.audioEl) {
+        void this.audioEl.play().catch(() => {});
+        this.startHtmlAudioLoop();
+      } else {
+        this.playCurrentTtsLine();
+      }
     }
+    this.emit();
   }
 
   stepLine(delta: -1 | 1): void {
@@ -180,13 +320,12 @@ class PersistentAudioEngine {
     if (this.audioEl) {
       this.audioEl.playbackRate = speed;
       this.audioEl.preservesPitch = true;
+    } else if (this.state.isPlaying) {
+      this.playCurrentTtsLine();
     }
     this.emit();
   }
 
-  /**
-   * Cycles or sets A-B sentence repeat: off -> 1 -> 3 -> 5 -> ∞ (Spec F2 & QA-PL-02).
-   */
   setSentenceRepeat(lineIdx: number, count: RepeatCount): void {
     if (count === 0) {
       this.state.repeatLineIdx = null;
@@ -212,21 +351,95 @@ class PersistentAudioEngine {
   }
 
   speakSnippet(text: string, rate: number = this.state.speed): void {
-    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
-    try {
-      window.speechSynthesis.cancel();
-      const utter = new SpeechSynthesisUtterance(text);
-      utter.lang = 'en-US';
-      utter.rate = rate;
-      window.speechSynthesis.speak(utter);
-    } catch {
-      // Ignore synthesis errors in restricted environments
-    }
+    this.speakWithClearFemaleVoice(text, rate);
   }
 
-  private startLoop(): void {
+  private playCurrentTtsLine(): void {
+    if (!this.content || !this.state.isPlaying) return;
+    const line = this.content.script[this.state.activeLineIdx];
+    if (!line) {
+      this.pause();
+      return;
+    }
+    this.state.currentTimeMs = line.startMs;
+    this.emit();
+
+    const seq = ++this.speakSeq;
+    this.speakWithClearFemaleVoice(line.en, this.state.speed, () => {
+      if (seq !== this.speakSeq || !this.state.isPlaying || !this.content) return;
+
+      // Handle sentence repeat
+      if (this.state.repeatLineIdx === this.state.activeLineIdx) {
+        if (this.state.repeatRemaining === -1 || this.state.repeatRemaining > 1) {
+          if (this.state.repeatRemaining > 1) this.state.repeatRemaining -= 1;
+          this.emit();
+          this.playCurrentTtsLine();
+          return;
+        }
+        this.state.repeatLineIdx = null;
+        this.state.repeatCount = 0;
+        this.state.repeatRemaining = 0;
+      }
+
+      const nextIdx = this.state.activeLineIdx + 1;
+      if (nextIdx >= this.content.script.length) {
+        this.state.currentTimeMs = this.state.durationMs;
+        this.pause();
+        return;
+      }
+      this.state.activeLineIdx = nextIdx;
+      this.playCurrentTtsLine();
+    });
+  }
+
+  private speakWithClearFemaleVoice(text: string, rate: number, onEnded?: () => void): void {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    this.cancelSpeech();
+    if (!this.selectedVoice) this.refreshVoices();
+
+    const seq = this.speakSeq;
+    // Short 45ms debounce after cancel() eliminates audio static/clipping on macOS Chrome & Safari
+    this.speakTimer = window.setTimeout(() => {
+      if (seq !== this.speakSeq) return;
+      try {
+        const cleanText = text.replace(/\s+/g, ' ').trim();
+        if (!cleanText) return;
+        const utter = new SpeechSynthesisUtterance(cleanText);
+        if (this.selectedVoice) {
+          utter.voice = this.selectedVoice;
+          utter.lang = this.selectedVoice.lang;
+        } else {
+          utter.lang = 'en-US';
+        }
+        utter.rate = Math.max(0.65, Math.min(1.4, rate));
+        utter.pitch = 1.02; // Slightly bright, crisp articulation
+        utter.volume = 1.0;
+
+        if (onEnded) {
+          utter.onend = () => onEnded();
+          utter.onerror = () => {
+            if (seq === this.speakSeq) this.pause();
+          };
+        }
+        window.speechSynthesis.speak(utter);
+      } catch {
+        // Ignore restricted environments
+      }
+    }, 45);
+  }
+
+  private startHtmlAudioLoop(): void {
     this.stopLoop();
-    this.rafTimer = window.setInterval(() => this.tick(), 60);
+    this.rafTimer = window.setInterval(() => {
+      if (!this.state.isPlaying || !this.content || !this.audioEl) return;
+      this.state.currentTimeMs = this.audioEl.currentTime * 1000;
+      if (this.state.currentTimeMs >= this.state.durationMs) {
+        this.pause();
+        return;
+      }
+      this.state.activeLineIdx = this.findLineIndexAt(this.state.currentTimeMs);
+      this.emit();
+    }, 80);
   }
 
   private stopLoop(): void {
@@ -234,58 +447,6 @@ class PersistentAudioEngine {
       window.clearInterval(this.rafTimer);
       this.rafTimer = null;
     }
-  }
-
-  private tick(): void {
-    if (!this.state.isPlaying || !this.content) return;
-    const now = performance.now();
-    const elapsed = (now - this.lastTickMs) * this.state.speed;
-    this.lastTickMs = now;
-
-    if (this.audioEl) {
-      this.state.currentTimeMs = this.audioEl.currentTime * 1000;
-    } else {
-      this.state.currentTimeMs += elapsed;
-    }
-
-    // Handle A-B sentence repeat loop
-    if (this.state.repeatLineIdx !== null) {
-      const targetLine = this.content.script[this.state.repeatLineIdx];
-      if (targetLine && this.state.currentTimeMs >= targetLine.endMs) {
-        if (this.state.repeatRemaining === -1 || this.state.repeatRemaining > 1) {
-          if (this.state.repeatRemaining > 1) {
-            this.state.repeatRemaining -= 1;
-          }
-          this.state.currentTimeMs = targetLine.startMs;
-          if (this.audioEl) this.audioEl.currentTime = targetLine.startMs / 1000;
-          this.lastSpokenIdx = -1;
-          this.speakLineIfChanged(this.state.repeatLineIdx);
-          this.emit();
-          return;
-        } else {
-          // Completed requested repeats
-          this.state.repeatLineIdx = null;
-          this.state.repeatCount = 0;
-          this.state.repeatRemaining = 0;
-        }
-      }
-    }
-
-    if (this.state.currentTimeMs >= this.state.durationMs) {
-      this.state.currentTimeMs = this.state.durationMs;
-      this.pause();
-      return;
-    }
-
-    const idx = this.findLineIndexAt(this.state.currentTimeMs);
-    if (idx !== this.state.activeLineIdx) {
-      this.state.activeLineIdx = idx;
-      if (!this.audioEl) {
-        this.speakLineIfChanged(idx);
-      }
-    }
-
-    this.emit();
   }
 
   private findLineIndexAt(ms: number): number {
@@ -298,15 +459,12 @@ class PersistentAudioEngine {
     return lines.length - 1;
   }
 
-  private speakLineIfChanged(idx: number): void {
-    if (idx === this.lastSpokenIdx) return;
-    const line = this.content?.script[idx];
-    if (!line) return;
-    this.lastSpokenIdx = idx;
-    this.speakSnippet(line.en, this.state.speed);
-  }
-
   private cancelSpeech(): void {
+    this.speakSeq += 1;
+    if (this.speakTimer !== null) {
+      window.clearTimeout(this.speakTimer);
+      this.speakTimer = null;
+    }
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       try {
         window.speechSynthesis.cancel();
@@ -321,8 +479,8 @@ class PersistentAudioEngine {
     try {
       navigator.mediaSession.metadata = new MediaMetadata({
         title: content.title,
-        artist: content.course === 'ipteu' ? 'English Daily · 입이 트이는 영어' : 'English Daily · 귀가 트이는 영어',
-        album: `Day ${content.dayNo} (${content.date})`,
+        artist: content.course === 'ipteu' ? 'English Daily · Speaking' : 'English Daily · Listening',
+        album: `${content.date.slice(0, 4)}.${content.date.slice(4, 6)}.${content.date.slice(6, 8)}`,
       });
       navigator.mediaSession.setActionHandler('play', () => this.play());
       navigator.mediaSession.setActionHandler('pause', () => this.pause());

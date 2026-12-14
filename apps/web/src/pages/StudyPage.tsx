@@ -14,11 +14,13 @@ import {
   Card,
   EmptyState,
   FeedbackBanner,
+  IconCalendar,
   IconChevronLeft,
   IconChevronRight,
   IconHeadphones,
   IconMic,
 } from '@routine/ui';
+import { CurriculumCalendar } from '../components/CurriculumCalendar';
 import { localDb, saveShadowRecording } from '../db/localDb';
 import { useActiveContent } from '../hooks/useActiveContent';
 import { useAudioSnapshot } from '../hooks/useAudioSnapshot';
@@ -55,9 +57,23 @@ export const StudyPage: React.FC<{ initialStep?: StudyStep }> = ({ initialStep =
   const [myRecordings, setMyRecordings] = useState<Record<number, string>>({});
   const [shadowDiffs, setShadowDiffs] = useState<Record<number, WordDiffToken[]>>({});
   const [micError, setMicError] = useState<string | null>(null);
+  const [showCalendarDrawer, setShowCalendarDrawer] = useState(false);
+  const [voices, setVoices] = useState<SpeechSynthesisVoice[]>(() =>
+    audioEngine.getAvailableEnglishVoices(),
+  );
 
   const recorderRef = useRef<MediaRecorder | null>(null);
   const longPressRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    const syncVoices = () => setVoices(audioEngine.getAvailableEnglishVoices());
+    syncVoices();
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.addEventListener('voiceschanged', syncVoices);
+      return () => window.speechSynthesis.removeEventListener('voiceschanged', syncVoices);
+    }
+    return undefined;
+  }, []);
 
   useEffect(() => {
     setStep(initialStep);
@@ -109,6 +125,11 @@ export const StudyPage: React.FC<{ initialStep?: StudyStep }> = ({ initialStep =
     [cards],
   );
 
+  const completedDates = useMemo(
+    () => new Set(progress.filter((p) => p.course === course && p.completed).map((p) => p.date)),
+    [course, progress],
+  );
+
   if (!content) {
     return (
       <EmptyState
@@ -129,9 +150,6 @@ export const StudyPage: React.FC<{ initialStep?: StudyStep }> = ({ initialStep =
   const isCompleted = Boolean(
     progress.find((p) => p.id === `${content.course}_${content.date}`)?.completed,
   );
-  const localPdfUrl = content.localPdfFile
-    ? `${import.meta.env.BASE_URL || '/'}local-pdfs/${content.localPdfFile}`
-    : null;
 
   const handleCompleteAndNext = async () => {
     await recordStudyActivity({
@@ -250,10 +268,20 @@ export const StudyPage: React.FC<{ initialStep?: StudyStep }> = ({ initialStep =
     <div className={styles.stack}>
       {/* Compact Top Episode Navigation Bar */}
       <div className={styles.rowBetween}>
-        <Button variant="ghost" onClick={() => navigate('/')}>
-          <IconChevronLeft size={16} />
-          커리큘럼
-        </Button>
+        <div className={styles.rowWrap}>
+          <Button variant="ghost" onClick={() => navigate('/')}>
+            <IconChevronLeft size={16} />
+            커리큘럼
+          </Button>
+          <Button
+            variant={showCalendarDrawer ? 'primary' : 'secondary'}
+            onClick={() => setShowCalendarDrawer((v) => !v)}
+            aria-expanded={showCalendarDrawer}
+          >
+            <IconCalendar size={15} />
+            날짜 달력
+          </Button>
+        </div>
 
         <div className={styles.rowWrap}>
           <Badge tone={isListening ? 'success' : 'accent'}>
@@ -284,6 +312,23 @@ export const StudyPage: React.FC<{ initialStep?: StudyStep }> = ({ initialStep =
         </div>
       </div>
 
+      {/* Inline Calendar Drawer for Instant Date Switching */}
+      {showCalendarDrawer && (
+        <CurriculumCalendar
+          course={course}
+          episodes={episodesAsc}
+          completedDates={completedDates}
+          selectedDateKey={content.date}
+          onSelectDate={(dateKey) => {
+            setSelectedDate(dateKey);
+          }}
+          onOpenStudy={(dateKey) => {
+            setSelectedDate(dateKey);
+            setShowCalendarDrawer(false);
+          }}
+        />
+      )}
+
       {/* Title */}
       <div>
         <h1 className="type-display">{content.title}</h1>
@@ -292,7 +337,7 @@ export const StudyPage: React.FC<{ initialStep?: StudyStep }> = ({ initialStep =
         </p>
       </div>
 
-      {/* Dedicated Audio & EBS Replay Bar */}
+      {/* Dedicated Audio & Crisp Female TTS Bar */}
       <div className={styles.audioActionBar}>
         <div className={styles.rowWrap}>
           {content.replayUrl && (
@@ -302,20 +347,30 @@ export const StudyPage: React.FC<{ initialStep?: StudyStep }> = ({ initialStep =
               rel="noreferrer"
               style={{ textDecoration: 'none' }}
             >
-              <Button variant="primary">🎧 EBS 다시듣기 원음 ↗</Button>
+              <Button variant="primary">🎧 원음 다시듣기 ↗</Button>
             </a>
           )}
           <Button variant="secondary" onClick={() => audioEngine.togglePlay()}>
-            {snap.isPlaying ? '❚❚ 문장 TTS 중지' : '▶ 문장 TTS 듣기'}
+            {snap.isPlaying ? '❚❚ 문장 TTS 중지' : '▶ 여성 음성 듣기'}
           </Button>
-          {localPdfUrl && (
-            <a href={localPdfUrl} target="_blank" rel="noreferrer" style={{ textDecoration: 'none' }}>
-              <Button variant="ghost">📄 원문 PDF</Button>
-            </a>
-          )}
         </div>
 
         <div className={styles.rowWrap}>
+          {voices.length > 0 && (
+            <select
+              className={styles.select}
+              aria-label="영어 음성 선택"
+              value={snap.voiceName || voices[0]?.name || ''}
+              onChange={(e) => audioEngine.setPreferredVoice(e.target.value)}
+              style={{ maxWidth: 180, fontSize: 12 }}
+            >
+              {voices.map((v) => (
+                <option key={`${v.name}_${v.lang}`} value={v.name}>
+                  🎙 {v.name} ({v.lang})
+                </option>
+              ))}
+            </select>
+          )}
           {([0.75, 1.0, 1.25] as PlaybackSpeed[]).map((sp) => (
             <Button
               key={sp}
@@ -362,7 +417,7 @@ export const StudyPage: React.FC<{ initialStep?: StudyStep }> = ({ initialStep =
       {/* ================= STEP 1: SCRIPT & LISTENING / SPEAKING ================= */}
       {step === 'script' && (
         <div className={styles.stack}>
-          {/* Page 1 Listening Check-up (True / False) for 귀트영 */}
+          {/* Page 1 Listening Check-up (True / False) */}
           {isListening && content.listeningCheckup && content.listeningCheckup.length > 0 && (
             <Card>
               <div className={styles.rowBetween} style={{ marginBottom: 10 }}>
@@ -651,6 +706,26 @@ export const StudyPage: React.FC<{ initialStep?: StudyStep }> = ({ initialStep =
               })}
             </div>
           </Card>
+
+          {content.note.patterns.length > 0 && (
+            <Card>
+              <span className="type-caption">
+                핵심 패턴 연습 ({content.note.patterns.length}개)
+              </span>
+              <div className={styles.stack} style={{ marginTop: 10 }}>
+                {content.note.patterns.map((pat, pIdx) => (
+                  <div key={pIdx} className={styles.patternBox}>
+                    <strong className="type-script-en">{pat.frame}</strong>
+                    {pat.examples.map((ex, eIdx) => (
+                      <div key={eIdx} style={{ fontSize: 13, color: 'var(--muted)' }}>
+                        • {ex}
+                      </div>
+                    ))}
+                  </div>
+                ))}
+              </div>
+            </Card>
+          )}
 
           {content.review.comment && (
             <Card subtle>

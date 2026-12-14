@@ -347,7 +347,7 @@ export const useRoutineStore = create<RoutineState>((set, get) => ({
     const queueCount = await localDb.offlineQueue.count();
     set({ profile: updated, selectedDateKey: nextDate, offlineQueueCount: queueCount });
     get().showToast(
-      course === 'ipteu' ? '입이 트이는 영어로 전환했습니다.' : '귀가 트이는 영어로 전환했습니다.',
+      course === 'ipteu' ? 'Speaking 모드로 전환했습니다.' : 'Listening 모드로 전환했습니다.',
     );
   },
 

@@ -47,8 +47,8 @@
 /* Mobile Header */
 .mobileHeader {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
+  flex-direction: column;
+  gap: var(--sp-2);
   padding: var(--sp-2) var(--sp-4);
   background-color: var(--surface-glass);
   backdrop-filter: blur(14px);
@@ -56,6 +56,69 @@
   position: sticky;
   top: 0;
   z-index: 40;
+}
+
+.mobileHeaderTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+}
+
+/* Fixed Course Switcher (Listening / Speaking) */
+.courseSwitcher {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 4px;
+  border-radius: var(--radius-sm);
+  background-color: var(--surface-2);
+  border: 1px solid var(--line);
+  width: 100%;
+}
+
+.courseBtn {
+  min-height: 44px;
+  border: 1px solid transparent;
+  border-radius: calc(var(--radius-sm) - 3px);
+  background-color: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: var(--weight-label);
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 0 var(--sp-1);
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease,
+    border-color 0.15s ease;
+}
+
+.courseBtn:hover {
+  color: var(--text);
+}
+
+.courseBtnListen {
+  background-color: var(--listen-accent);
+  color: var(--accent-ink);
+  box-shadow: var(--shadow-sm);
+}
+
+.courseBtnListen:hover {
+  color: var(--accent-ink);
+}
+
+.courseBtnSpeak {
+  background-color: var(--accent);
+  color: var(--accent-ink);
+  box-shadow: var(--shadow-sm);
+}
+
+.courseBtnSpeak:hover {
+  color: var(--accent-ink);
 }
 
 .brand {

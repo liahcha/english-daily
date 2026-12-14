@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   formatKstKoreanDate,
@@ -12,11 +12,13 @@ import {
   Badge,
   Button,
   Card,
+  IconCalendar,
   IconFlame,
   IconHeadphones,
   IconMic,
   Skeleton,
 } from '@routine/ui';
+import { CurriculumCalendar } from '../components/CurriculumCalendar';
 import { useActiveContent } from '../hooks/useActiveContent';
 import { useRoutineStore } from '../store/useRoutineStore';
 import styles from './Pages.module.css';
@@ -39,11 +41,13 @@ export const HomePage: React.FC = () => {
   const refreshContentsFromFirestore = useRoutineStore((s) => s.refreshContentsFromFirestore);
   const { course, content, courseHistory } = useActiveContent();
 
+  const [viewMode, setViewMode] = useState<'calendar' | 'list'>('calendar');
+  const [listMonth, setListMonth] = useState<string>('202606');
+
   const now = useMemo(() => new Date(), []);
   const effectiveStreak = getEffectiveStreakCount(profile.streak, now);
   const dueInfo = getDueCards(cards, now);
 
-  // Chronological order (Jan -> Jun) for natural past-curriculum progression
   const episodesAsc = useMemo(
     () => [...courseHistory].sort((a, b) => a.date.localeCompare(b.date)),
     [courseHistory],
@@ -54,7 +58,6 @@ export const HomePage: React.FC = () => {
     [course, progress],
   );
 
-  // Group available episodes by YYYYMM (202601 .. 202606)
   const months = useMemo(() => {
     const map = new Map<string, typeof episodesAsc>();
     for (const ep of episodesAsc) {
@@ -66,18 +69,9 @@ export const HomePage: React.FC = () => {
     return Array.from(map.entries()).sort((a, b) => a[0].localeCompare(b[0]));
   }, [episodesAsc]);
 
-  const activeMonthDefault = content?.date.slice(0, 6) ?? months[months.length - 1]?.[0] ?? '202606';
-  const [selectedMonth, setSelectedMonth] = useState<string>(activeMonthDefault);
-
-  useEffect(() => {
-    if (content?.date) {
-      setSelectedMonth(content.date.slice(0, 6));
-    }
-  }, [content?.date]);
-
   const monthEpisodes = useMemo(
-    () => months.find(([ym]) => ym === selectedMonth)?.[1] ?? episodesAsc,
-    [episodesAsc, months, selectedMonth],
+    () => months.find(([ym]) => ym === listMonth)?.[1] ?? episodesAsc,
+    [episodesAsc, listMonth, months],
   );
 
   const nextUncompleted = useMemo(
@@ -85,13 +79,14 @@ export const HomePage: React.FC = () => {
     [completedDates, episodesAsc],
   );
 
-  const ipteuTotal = contents.filter((c) => c.course === 'ipteu').length;
-  const gwiteuTotal = contents.filter((c) => c.course === 'gwiteu').length;
-  const ipteuDone = progress.filter((p) => p.course === 'ipteu' && p.completed).length;
-  const gwiteuDone = progress.filter((p) => p.course === 'gwiteu' && p.completed).length;
+  const speakingTotal = contents.filter((c) => c.course === 'ipteu').length;
+  const listeningTotal = contents.filter((c) => c.course === 'gwiteu').length;
+  const speakingDone = progress.filter((p) => p.course === 'ipteu' && p.completed).length;
+  const listeningDone = progress.filter((p) => p.course === 'gwiteu' && p.completed).length;
 
   const resumeTarget = content ?? nextUncompleted;
   const courseLabel = getCourseLabel(course);
+  const isListening = course === 'gwiteu';
 
   const openStudy = (dateKey: string) => {
     setSelectedDate(dateKey);
@@ -118,51 +113,51 @@ export const HomePage: React.FC = () => {
           </div>
         </div>
         <div style={{ fontSize: 13, opacity: 0.92 }}>
-          지난 2026년 1~6월 EBS 교재를 내 속도에 맞춰 이어서 학습하세요. 완료한 날짜와 상관없이 오늘 공부한 기록이 스트릭·히트맵에 쌓입니다.
+          2026년 1~6월 Listening · Speaking 커리큘럼을 달력에서 골라 원하는 속도로 학습하세요. 완료한 날짜와 관계없이 오늘 공부한 기록이 스트릭과 히트맵에 누적됩니다.
         </div>
       </section>
 
-      {/* 2-Program Selector (귀트영 vs 입트영 with live progress) */}
-      <div className={styles.programSwitch} role="tablist" aria-label="프로그램 선택">
+      {/* Compact Listening vs Speaking Progress Summary (Synced with Fixed Nav Switcher) */}
+      <div className={styles.programSwitch} role="tablist" aria-label="트랙 진행 현황">
         <button
           type="button"
           role="tab"
-          aria-selected={course === 'gwiteu'}
-          className={`${styles.programCardBtn} ${course === 'gwiteu' ? styles.programCardBtnListen : ''}`}
+          aria-selected={isListening}
+          className={`${styles.programCardBtn} ${isListening ? styles.programCardBtnListen : ''}`}
           onClick={() => void setCourse('gwiteu')}
         >
           <div className={styles.rowBetween} style={{ width: '100%' }}>
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 700, fontSize: 15 }}>
               <IconHeadphones size={18} />
-              귀가 트이는 영어
+              Listening
             </span>
-            <Badge tone={course === 'gwiteu' ? 'success' : 'neutral'}>
-              {gwiteuDone}/{gwiteuTotal}
+            <Badge tone={isListening ? 'success' : 'neutral'}>
+              {listeningDone}/{listeningTotal}
             </Badge>
           </div>
           <span style={{ fontSize: 12, color: 'var(--muted)' }}>
-            B2–C1 청취 · 2026.01~06 PDF 원문 · 체크업(T/F)·이해·받아쓰기
+            B2–C1 청취 집중 · T/F 체크업 · Part 1~3 원문 · 이해 &amp; 받아쓰기
           </span>
         </button>
 
         <button
           type="button"
           role="tab"
-          aria-selected={course === 'ipteu'}
-          className={`${styles.programCardBtn} ${course === 'ipteu' ? styles.programCardBtnActive : ''}`}
+          aria-selected={!isListening}
+          className={`${styles.programCardBtn} ${!isListening ? styles.programCardBtnActive : ''}`}
           onClick={() => void setCourse('ipteu')}
         >
           <div className={styles.rowBetween} style={{ width: '100%' }}>
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 700, fontSize: 15 }}>
               <IconMic size={18} />
-              입이 트이는 영어
+              Speaking
             </span>
-            <Badge tone={course === 'ipteu' ? 'accent' : 'neutral'}>
-              {ipteuDone}/{ipteuTotal}
+            <Badge tone={!isListening ? 'accent' : 'neutral'}>
+              {speakingDone}/{speakingTotal}
             </Badge>
           </div>
           <span style={{ fontSize: 12, color: 'var(--muted)' }}>
-            B1–B2 말하기 · 청크 끊어읽기·어순·쉐도잉 녹음·영작 첨삭
+            B1–B2 발화 집중 · 에세이 · 패턴 연습 · 실전 대화 · 쉐도잉 &amp; 영작
           </span>
         </button>
       </div>
@@ -179,7 +174,7 @@ export const HomePage: React.FC = () => {
           <div className={styles.stack}>
             <div className={styles.rowBetween}>
               <div className={styles.rowWrap}>
-                <Badge tone={course === 'gwiteu' ? 'success' : 'accent'}>
+                <Badge tone={isListening ? 'success' : 'accent'}>
                   {completedDates.has(resumeTarget.date) ? '✓ 학습 완료 회차' : '이어서 학습하기'}
                 </Badge>
                 <Badge tone="neutral">
@@ -195,7 +190,7 @@ export const HomePage: React.FC = () => {
                   rel="noreferrer"
                   style={{ fontSize: 12, fontWeight: 600 }}
                 >
-                  🎧 EBS 다시듣기 ↗
+                  🎧 원음 다시듣기 ↗
                 </a>
               )}
             </div>
@@ -226,90 +221,121 @@ export const HomePage: React.FC = () => {
               Firestore DB에서 2026년 1~6월 학습 회차를 동기화할 수 있습니다.
             </p>
             <Button variant="primary" onClick={() => void refreshContentsFromFirestore()}>
-              Firestore에서 회차 불러오기
+              DB에서 회차 불러오기
             </Button>
           </div>
         )}
       </Card>
 
-      {/* 2026 Jan-Jun Monthly Curriculum Browser (Only dates with actual PDFs) */}
-      <Card>
-        <div className={styles.rowBetween} style={{ marginBottom: 12 }}>
-          <div>
-            <span className="type-caption">
-              {courseLabel.name} · 2026년 1~6월 커리큘럼 ({episodesAsc.length}회차)
-            </span>
-            <h3 className="type-title" style={{ marginTop: 2 }}>
-              월별 학습일 선택
-            </h3>
-          </div>
-          <Button variant="ghost" onClick={() => void refreshContentsFromFirestore()}>
-            ↻ 동기화
+      {/* View Switcher & Sync Bar */}
+      <div className={styles.rowBetween}>
+        <div className={styles.rowWrap}>
+          <Button
+            variant={viewMode === 'calendar' ? 'primary' : 'secondary'}
+            onClick={() => setViewMode('calendar')}
+          >
+            <IconCalendar size={15} />
+            달력 보기
+          </Button>
+          <Button
+            variant={viewMode === 'list' ? 'primary' : 'secondary'}
+            onClick={() => {
+              if (resumeTarget) setListMonth(resumeTarget.date.slice(0, 6));
+              setViewMode('list');
+            }}
+          >
+            ☰ 목록 보기
           </Button>
         </div>
+        <Button variant="ghost" onClick={() => void refreshContentsFromFirestore()}>
+          ↻ DB 동기화
+        </Button>
+      </div>
 
-        {/* 6-Month Pills */}
-        {months.length > 0 && (
-          <div className={styles.monthPillGrid} role="tablist" aria-label="월 선택">
-            {months.map(([ym, eps]) => {
-              const done = eps.filter((e) => completedDates.has(e.date)).length;
-              const isSelected = ym === selectedMonth;
+      {/* Primary 7-Column Calendar View */}
+      {viewMode === 'calendar' ? (
+        <CurriculumCalendar
+          course={course}
+          episodes={episodesAsc}
+          completedDates={completedDates}
+          selectedDateKey={resumeTarget?.date ?? ''}
+          onSelectDate={(dateKey) => setSelectedDate(dateKey)}
+          onOpenStudy={openStudy}
+        />
+      ) : (
+        <Card>
+          <div className={styles.rowBetween} style={{ marginBottom: 12 }}>
+            <div>
+              <span className="type-caption">
+                {courseLabel.name} · 2026년 1~6월 전체 목록 ({episodesAsc.length}회차)
+              </span>
+              <h3 className="type-title" style={{ marginTop: 2 }}>
+                월별 회차 목록
+              </h3>
+            </div>
+          </div>
+
+          {months.length > 0 && (
+            <div className={styles.monthPillGrid} role="tablist" aria-label="월 선택">
+              {months.map(([ym, eps]) => {
+                const done = eps.filter((e) => completedDates.has(e.date)).length;
+                const isSelected = ym === listMonth;
+                return (
+                  <button
+                    key={ym}
+                    type="button"
+                    role="tab"
+                    aria-selected={isSelected}
+                    className={`${styles.monthPill} ${isSelected ? styles.monthPillActive : ''}`}
+                    onClick={() => setListMonth(ym)}
+                  >
+                    <span>{Number(ym.slice(4, 6))}월</span>
+                    <span style={{ fontSize: 11, color: 'var(--muted)' }}>
+                      {done}/{eps.length}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          <div className={styles.lessonList} style={{ marginTop: 14 }}>
+            {monthEpisodes.map((ep) => {
+              const isSelected = ep.id === resumeTarget?.id;
+              const isDone = completedDates.has(ep.date);
+              const dow = DOW_KO[getKstParts(parseKstDateKey(ep.date)).dayOfWeek] ?? '';
               return (
                 <button
-                  key={ym}
+                  key={ep.id}
                   type="button"
-                  role="tab"
-                  aria-selected={isSelected}
-                  className={`${styles.monthPill} ${isSelected ? styles.monthPillActive : ''}`}
-                  onClick={() => setSelectedMonth(ym)}
+                  className={`${styles.lessonRow} ${isSelected ? styles.lessonRowActive : ''}`}
+                  onClick={() => openStudy(ep.date)}
                 >
-                  <span>{Number(ym.slice(4, 6))}월</span>
-                  <span style={{ fontSize: 11, color: 'var(--muted)' }}>
-                    {done}/{eps.length}
-                  </span>
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontSize: 12, color: 'var(--muted)', fontWeight: 600 }}>
+                      {ep.date.slice(4, 6)}.{ep.date.slice(6, 8)} ({dow}) · Day {ep.dayNo} ·{' '}
+                      {ep.topicCategory}
+                    </div>
+                    <div style={{ fontWeight: 700, fontSize: 14, marginTop: 2 }}>{ep.titleKo}</div>
+                    <div
+                      style={{
+                        fontSize: 12,
+                        color: 'var(--muted)',
+                        whiteSpace: 'nowrap',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                      }}
+                    >
+                      {ep.title}
+                    </div>
+                  </div>
+                  <Badge tone={isDone ? 'success' : 'neutral'}>{isDone ? '✓ 완료' : '학습 →'}</Badge>
                 </button>
               );
             })}
           </div>
-        )}
-
-        {/* Selected Month Lesson List (1-tap directly into Study Studio) */}
-        <div className={styles.lessonList} style={{ marginTop: 14 }}>
-          {monthEpisodes.map((ep) => {
-            const isSelected = ep.id === resumeTarget?.id;
-            const isDone = completedDates.has(ep.date);
-            const dow = DOW_KO[getKstParts(parseKstDateKey(ep.date)).dayOfWeek] ?? '';
-            return (
-              <button
-                key={ep.id}
-                type="button"
-                className={`${styles.lessonRow} ${isSelected ? styles.lessonRowActive : ''}`}
-                onClick={() => openStudy(ep.date)}
-              >
-                <div style={{ minWidth: 0 }}>
-                  <div style={{ fontSize: 12, color: 'var(--muted)', fontWeight: 600 }}>
-                    {ep.date.slice(4, 6)}.{ep.date.slice(6, 8)} ({dow}) · Day {ep.dayNo} ·{' '}
-                    {ep.topicCategory}
-                  </div>
-                  <div style={{ fontWeight: 700, fontSize: 14, marginTop: 2 }}>{ep.titleKo}</div>
-                  <div
-                    style={{
-                      fontSize: 12,
-                      color: 'var(--muted)',
-                      whiteSpace: 'nowrap',
-                      overflow: 'hidden',
-                      textOverflow: 'ellipsis',
-                    }}
-                  >
-                    {ep.title}
-                  </div>
-                </div>
-                <Badge tone={isDone ? 'success' : 'neutral'}>{isDone ? '✓ 완료' : '학습 →'}</Badge>
-              </button>
-            );
-          })}
-        </div>
-      </Card>
+        </Card>
+      )}
     </div>
   );
 };

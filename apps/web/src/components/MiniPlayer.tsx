@@ -75,6 +75,7 @@ export const MiniPlayer: React.FC = () => {
           </div>
           <div className={styles.sub}>
             {formatTime(snap.currentTimeMs)} / {formatTime(snap.durationMs)}
+            {snap.voiceName ? ` · 🎙 ${snap.voiceName}` : ''}
             {snap.repeatLineIdx !== null && (
               <>
                 {' '}
